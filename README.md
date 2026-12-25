@@ -86,3 +86,10 @@ The browser tests play whole games in Chrome, with people drawn into a simulated
 ## License
 
 The code is under the [MIT License](LICENSE). Typefaces, models and packages keep their own licenses.
+
+---
+
+Made with :heart: for the [Cloud9 x JetBrains: Sky's The Limit Hackathon](https://cloud9.devpost.com/).
+
+**sparks.**<br>
+An Interactive Webcam Game for Event Booths
