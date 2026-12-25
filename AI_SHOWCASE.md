@@ -25,6 +25,7 @@ The same attack exposed a second fault. A player whose hand was already up when 
 
 - **Inspections as a second reviewer.** After each stage, WebStorm inspected the changed files. The first run on `src` found 1 error and 26 warnings. It went on to catch style variables without a resting value, uses of functions that return nothing, and loops with empty bodies, and we fixed them.
 - **Direct access for the agents.** We turned on WebStorm's MCP server, so the agents could ask the IDE for its findings and get file and line back. The small client is in `tools/webstorm.mjs`.
+- **Code review in JetBrains Air.** We opened a Claude agent in Air and gave it three hard bugs. It traced two to their lines: a wave that could start a game (`src/vision/raise.ts`) and a player who could vanish for one picture (`src/render/index.ts`). We fixed both, each with a test that fails on the old code. Its idea for the third helped in some places and hurt in others when we measured it, so we left it out. ([screenshot](docs/webstorm/02-air-review.jpg))
 - **Shared run configurations.** The app, tests, typecheck and lint start from the IDE with one click. The settings are in `.idea/runConfigurations`.
 
 The full record, with dates and counts, is in [docs/webstorm-log.md](docs/webstorm-log.md).
