@@ -82,8 +82,8 @@ export class Rolling {
     return this.wide + (this.to.length - this.wide) * roll(this.time / ROLL)
   }
 
-  /** Draws the number in its corner: 96 px, 32 px from the side. */
-  draw(ctx: CanvasRenderingContext2D, side: Side, color: string): void {
+  /** Draws the number in its corner: 96 px, 32 px from the side. `right` is where the stage ends. */
+  draw(ctx: CanvasRenderingContext2D, side: Side, color: string, right: number): void {
     const [WIDE, HIGH, GAP, TOP] = [60, 96, 4, 24]
     ctx.save()
     ctx.fillStyle = color
@@ -92,9 +92,9 @@ export class Rolling {
     ctx.fontKerning = 'none'
     const line = baseline(ctx, HIGH)
     // On the left the ones move over to make room for the tens. On the right they stay.
-    const ones = side === 0 ? 32 + (this.width() - 1) * (WIDE + GAP) : 1280 - 32 - WIDE
+    const ones = side === 0 ? 32 + (this.width() - 1) * (WIDE + GAP) : right - 32 - WIDE
     ctx.beginPath()
-    ctx.rect(0, TOP, 1280, HIGH)
+    ctx.rect(0, TOP, right, HIGH)
     ctx.clip()
     this.places().forEach((place, k) => {
       const x = ones - k * (WIDE + GAP) + WIDE / 2

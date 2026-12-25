@@ -3,6 +3,7 @@ import { SIDES, STAGE, type GameEvent, type PerSide, type Point, type RoundSnaps
 import { clamp, INK, sans, SHADES, smooth, WHITE } from './look'
 import { Rolling, SCORE_BOTTOM } from './text'
 import { tilt } from './tutorial'
+import { drawnAt, spreadAt } from '../wide'
 
 const CROWN = 'M4 6L20 20L38 4L56 20L72 6V38H4Z'
 const CROWN_FLIGHT = 0.95
@@ -15,7 +16,7 @@ const APART = 48
 const PLATE = { left: 530, right: 750, top: 640 }
 const PLATE_GAP = 5
 /** How large a spark is drawn: it shrinks away in front of the nameplate instead of standing out behind it like a bump. */
-const besidePlate = (x: number, y: number, r: number) => Math.min(r, Math.hypot(Math.max(PLATE.left - x, 0, x - PLATE.right), Math.max(PLATE.top - y, 0)) - PLATE_GAP)
+const besidePlate = (x: number, y: number, r: number, margin: number) => Math.min(r, Math.hypot(Math.max(PLATE.left + margin - x, 0, x - margin - PLATE.right), Math.max(PLATE.top - y, 0)) - PLATE_GAP)
 
 /** A solid ball with its value on it. `value` '' shows none. */
 export function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, value: string): void {
@@ -48,12 +49,12 @@ export function drawCrown(ctx: CanvasRenderingContext2D, x: number, y: number, s
   ctx.restore()
 }
 
-/** An opening. `wide` is 1 at rest and more just after something went in. */
-export function drawOpening(ctx: CanvasRenderingContext2D, side: Side, y: number, height: number, wide = 1): void {
+/** An opening. `wide` is 1 at rest and more just after something went in. `right` is where the stage ends. */
+export function drawOpening(ctx: CanvasRenderingContext2D, side: Side, y: number, height: number, wide: number, right: number): void {
   const width = 6 * wide
   ctx.fillStyle = SHADES[side][0]
   ctx.beginPath()
-  ctx.roundRect(side ? STAGE.width - 12 - width : 12, y - height / 2, width, height, 3)
+  ctx.roundRect(side ? right - 12 - width : 12, y - height / 2, width, height, 3)
   ctx.fill()
 }
 
@@ -68,7 +69,9 @@ interface Ripple extends Point {
 }
 const RIPPLE = 0.4
 
+/** Everything comes in the places of the rules, and is drawn where `drawnAt` puts it in a window `stretch` times as wide. */
 export class RoundArt {
+  stretch = 1
   private readonly scores: PerSide<Rolling> = [new Rolling(), new Rolling()]
   /** Seconds since something went into each opening, since each ember grew, and since the bomb was hit or ticked. */
   private readonly scored: PerSide<number> = [9, 9]
@@ -119,29 +122,32 @@ export class RoundArt {
     const ripple = this.ripples[side]
     if (!ripple) return undefined
     const r = 20 + (ripple.time / RIPPLE) * 260
-    return (x, y) => 0.5 * clamp(1 - Math.abs(Math.hypot(x - ripple.x, y - ripple.y) - r) / 26) * (1 - ripple.time / RIPPLE)
+    const at = drawnAt(ripple.x, this.stretch)
+    return (x, y) => 0.5 * clamp(1 - Math.abs(Math.hypot(x - at, y - ripple.y) - r) / 26) * (1 - ripple.time / RIPPLE)
   }
 
   draw(ctx: CanvasRenderingContext2D, snapshot: RoundSnapshot, wins: PerSide<number>): void {
     const { opening, sparks, embers, bomb } = snapshot
+    const { stretch, right } = this
     for (const side of SIDES) {
-      drawOpening(ctx, side, opening.y, opening.height, 1 + 1.6 * (1 - smooth(this.scored[side] / 0.35)))
-      this.scores[side].draw(ctx, side, SHADES[side][0])
+      drawOpening(ctx, side, opening.y, opening.height, 1 + 1.6 * (1 - smooth(this.scored[side] / 0.35)), right)
+      this.scores[side].draw(ctx, side, SHADES[side][0], right)
       for (const k of [0, 1]) {
         ctx.fillStyle = k < wins[side] ? SHADES[side][0] : SHADES[0][2]
         ctx.beginPath()
-        ctx.roundRect(side ? STAGE.width - 68 - k * 40 : 36 + k * 40, 132, 32, 6, 3)
+        ctx.roundRect(side ? right - 68 - k * 40 : 36 + k * 40, 132, 32, 6, 3)
         ctx.fill()
       }
     }
-    for (const { x, y, vx, vy, r: full, value: worth, thrownBy } of sparks) {
-      const r = besidePlate(x, y, full)
+    for (const { x: at, y, vx, vy, r: full, value: worth, thrownBy } of sparks) {
+      const x = drawnAt(at, stretch)
+      const r = besidePlate(x, y, full, (right - STAGE.width) / 2)
       if (r <= 0) continue
       const value = worth > 1 && this.apart(x, y, r) ? String(worth) : ''
       if (thrownBy === null) {
         drawBall(ctx, x, y, r, value)
         this.keepScores(ctx, x, y, r, () => ctx.arc(x, y, r, 0, Math.PI * 2))
-      } else this.drawThrow(ctx, x, y, vx, vy, r, value)
+      } else this.drawThrow(ctx, x, y, vx * spreadAt(at, stretch), vy, r, value)
     }
     for (const side of SIDES) {
       const ember = embers[side]
@@ -150,8 +156,9 @@ export class RoundArt {
       const r = ember.r + (t < 0.6 ? Math.exp(-t * 9) * ember.r * 0.25 * Math.cos(t * 22) : 0)
       // Near its end an ember trembles more and more.
       const shake = this.still ? 0 : clamp((ember.burn - 0.65) / 0.35) * 4
-      const [x, y] = [ember.x + Math.sin(snapshot.time * 71) * shake, ember.y - ember.r + Math.sin(snapshot.time * 53) * shake]
-      if (this.apart(ember.x, ember.y - ember.r, ember.r)) drawBall(ctx, x, y, r, String(ember.value))
+      const at = drawnAt(ember.x, stretch)
+      const [x, y] = [at + Math.sin(snapshot.time * 71) * shake, ember.y - ember.r + Math.sin(snapshot.time * 53) * shake]
+      if (this.apart(at, ember.y - ember.r, ember.r)) drawBall(ctx, x, y, r, String(ember.value))
       else {
         // Held up beside a score, "12" and "4" would read as 124: the ember goes without its number, and the score stays readable on it.
         drawBall(ctx, x, y, r, '')
@@ -161,9 +168,10 @@ export class RoundArt {
     if (this.crown && this.crownGone === 0) this.drawCrown(ctx, snapshot)
     if (bomb) {
       const last = this.still ? 0 : clamp(1 - bomb.secondsLeft)
-      drawBall(ctx, bomb.x + Math.sin(snapshot.time * 67) * last * 3, bomb.y, bomb.r * (1 + 0.12 * Math.exp(-this.ticked * 12)), String(bomb.value))
+      drawBall(ctx, drawnAt(bomb.x, stretch) + Math.sin(snapshot.time * 67) * last * 3, bomb.y, bomb.r * (1 + 0.12 * Math.exp(-this.ticked * 12)), String(bomb.value))
     }
-    for (const { kind, x, y, r, time } of this.bursts) {
+    for (const { kind, x: at, y, r, time } of this.bursts) {
+      const x = drawnAt(at, stretch)
       const p = time / 0.35
       if (kind === 'shrink') drawBall(ctx, x, y, r * (1 - smooth(p * 1.6)), '')
       else {
@@ -176,26 +184,31 @@ export class RoundArt {
     }
   }
 
+  /** Where the stage ends. */
+  private get right(): number {
+    return STAGE.width * this.stretch
+  }
+
   /** Whether a ball is far enough from both scores to carry a number of its own. */
   private apart(x: number, y: number, r: number): boolean {
     const far = r + APART
-    return y > SCORE_BOTTOM + far || SIDES.every((side) => (side ? STAGE.width - x : x) > this.scores[side].end() + far)
+    return y > SCORE_BOTTOM + far || SIDES.every((side) => (side ? this.right - x : x) > this.scores[side].end() + far)
   }
 
   /** The part of the stage that belongs to a score and its bars: no characters stand there, or they could not be read. */
   room(side: Side): [left: number, top: number, right: number, bottom: number] {
     const wide = Math.max(116, this.scores[side].end() + 8)
-    return side ? [STAGE.width - wide, 0, STAGE.width, 148] : [0, 0, wide, 148]
+    return side ? [this.right - wide, 0, this.right, 148] : [0, 0, wide, 148]
   }
 
   /** Where a solid white shape lies on a score, the digits go on in black: a white spark on a white 2 would hide it. `trace` adds the shape to the path. */
   private keepScores(ctx: CanvasRenderingContext2D, x: number, y: number, far: number, trace: () => void): void {
-    if (y > SCORE_BOTTOM + far || SIDES.every((side) => (side ? STAGE.width - x : x) > this.scores[side].end() + far)) return
+    if (y > SCORE_BOTTOM + far || SIDES.every((side) => (side ? this.right - x : x) > this.scores[side].end() + far)) return
     ctx.save()
     ctx.beginPath()
     trace()
     ctx.clip()
-    for (const side of SIDES) this.scores[side].draw(ctx, side, INK)
+    for (const side of SIDES) this.scores[side].draw(ctx, side, INK, this.right)
     ctx.restore()
   }
 
@@ -263,13 +276,15 @@ export class RoundArt {
   }
 
   private drawCrown(ctx: CanvasRenderingContext2D, snapshot: RoundSnapshot): void {
-    const { side, x, y } = this.crown!
+    const { side, y } = this.crown!
+    const x = drawnAt(this.crown!.x, this.stretch)
     const p = this.still ? 1 : clamp(this.crowned / CROWN_FLIGHT)
     const solid = !snapshot.crowns[side]!.safe
     const from = this.crownFrom
     if (!from) return drawCrown(ctx, x, y, 0.4 + 0.6 * smooth(p * 2), 0, solid)
     const go = smooth(p)
-    drawCrown(ctx, from.x + (x - from.x) * go, from.y + (y - from.y) * go - 46 * 4 * p * (1 - p), 1, tilt(p), solid)
+    const start = drawnAt(from.x, this.stretch)
+    drawCrown(ctx, start + (x - start) * go, from.y + (y - from.y) * go - 46 * 4 * p * (1 - p), 1, tilt(p), solid)
   }
 
   /** A throw is longer the faster it flies, so it can be told from a falling spark. */

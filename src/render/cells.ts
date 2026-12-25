@@ -20,6 +20,8 @@ interface Piece {
   color: number
 }
 
+/** The finest characters across the widest stage. */
+export const MOST_COLUMNS = 330
 const SPACE = 32
 const [SLASH, BACKSLASH, BAR, DASH, DOT, LOW] = ['/', '\\', '|', '-', '.', '_'].map((c) => c.charCodeAt(0)) as [number, number, number, number, number, number]
 
@@ -60,7 +62,7 @@ export function edge(inside: Uint8Array, columns: number, rows: number, i: numbe
 /** Shared room to work in: the ends of each color in a row, and the row in one color. */
 const first = new Int16Array(PALETTE.length)
 const last = new Int16Array(PALETTE.length)
-const line = new Uint8Array(260)
+const line = new Uint8Array(MOST_COLUMNS)
 
 /** The text of row `j`, made again only when one of its characters has changed. */
 function rowOf({ columns, glyph, color, drawn }: Cells, j: number): readonly Piece[] {

@@ -28,18 +28,20 @@ const pieces = Array.from({ length: PIECES }, (_, i) => ({
   color: i % 5 < 2 ? 0 : i % 5 < 4 ? 1 : 2,
 }))
 
-export function drawConfetti(ctx: CanvasRenderingContext2D, time: number, rows = 0): void {
+/** `width` is that of the stage: the bursts start in its corners, and the list stands in the middle 1280. */
+export function drawConfetti(ctx: CanvasRenderingContext2D, time: number, rows = 0, width: number = STAGE.width): void {
   if (time < 0 || time > CONFETTI_SECONDS) return
+  const margin = (width - STAGE.width) / 2
   const slow = (1 - Math.exp(-AIR * time)) / AIR
   COLORS.forEach((color, c) => {
     ctx.fillStyle = color
     ctx.beginPath()
     pieces.forEach(({ side, up, out, size, turned, turning, color }, i) => {
       if (color !== c) return
-      const x = STAGE.middle + side * (670 - out * slow) + Math.sin(time * 2.2 + i) * 14 * Math.min(1, time)
+      const x = width / 2 + side * (width / 2 + 30 - out * slow) + Math.sin(time * 2.2 + i) * 14 * Math.min(1, time)
       const y = 740 - (up + FALL) * slow + FALL * time
       if (y > 735) return
-      const far = rows ? Math.hypot(Math.max(LIST.left - x, 0, x - LIST.right), Math.max(LIST.top - y, 0, y - LIST.top - rows * LIST.row + 24)) : Infinity
+      const far = rows ? Math.hypot(Math.max(LIST.left + margin - x, 0, x - margin - LIST.right), Math.max(LIST.top - y, 0, y - LIST.top - rows * LIST.row + 24)) : Infinity
       const large = clamp((far - 8) / NEAR)
       if (!large) return
       const spin = turned + time * turning

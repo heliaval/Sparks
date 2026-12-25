@@ -7,9 +7,10 @@
  * small change at the edge stays a small change inside.
  */
 import { GRID, SIDES, STAGE, type Figure, type Mask, type PerSide, type Person, type Point, type Side } from '../contracts'
-import { edge, type Cells } from './cells'
+import { edge, MOST_COLUMNS, type Cells } from './cells'
 import { inFace, type Face } from './faces'
 import { clamp, LIGHTS, smooth, TONES, type CellSize } from './look'
+import { drawnAt } from '../wide'
 
 /** A straight piece of a body with round ends. */
 export type Piece = readonly [ax: number, ay: number, bx: number, by: number, ra: number, rb: number]
@@ -78,6 +79,23 @@ export function figureShape({ head, torso, arm, armWidth, handRadius }: Figure):
   }
 }
 
+/** The computer and the mouse player are made by the rules: in a wide window their joints are spread like the sparks, and head, trunk and hand stay round. */
+export function spreadFigure(figure: Figure, stretch: number): Figure {
+  const { head, torso, arm } = figure
+  const [shoulder, elbow, hand] = arm
+  const middle = torso.x + torso.width / 2
+  // The shoulder stays on the trunk, and the elbow follows it half the way
+  const at = (x: number) => drawnAt(x, stretch)
+  const out = at(middle) - middle
+  const back = at(shoulder.x) - shoulder.x - out
+  return {
+    ...figure,
+    head: { ...head, x: at(head.x) },
+    torso: { ...torso, x: torso.x + out },
+    arm: [{ ...shoulder, x: shoulder.x + out }, { ...elbow, x: at(elbow.x) - back / 2 }, { ...hand, x: at(hand.x) }],
+  }
+}
+
 /** Softening of the outline, in stage pixels at size 1. Parts narrower than about this disappear. */
 const SOFT = 9
 /** How far the cover of a cell must pass one half before it changes sides. */
@@ -95,7 +113,7 @@ const HAND = 0.6
 const LAX = 0.16
 
 /** Shared room to work in, large enough for the finest grid. */
-const ROOM = 260 * 94
+const ROOM = MOST_COLUMNS * 94
 const parts = new Float32Array(ROOM)
 /** From light to tone, looked up since it is needed for every cell. */
 const CURVE = Float32Array.from({ length: 1024 }, (_, k) => (k / 1023) ** 0.9)
@@ -130,8 +148,8 @@ function add(x: number, y: number, r: number): void {
 const piece = new Float64Array(32 * 12)
 const row = new Uint16Array(32)
 const PAD = 24
-const line = new Float32Array(260 + 2 * PAD)
-const half = new Float32Array(260 + 2 * PAD)
+const line = new Float32Array(MOST_COLUMNS + 2 * PAD)
+const half = new Float32Array(MOST_COLUMNS + 2 * PAD)
 /**
  * Blurs `count` values: two running averages in a row, close to a bell curve of this width and as fast for a wide one as for a
  * narrow one. Past both ends the last value goes on, as a body does at the border of the picture.
@@ -161,7 +179,7 @@ function blurAcross(values: Float32Array, start: number, count: number, sigma: n
 }
 
 const copy = new Float32Array(ROOM)
-const sums = new Float32Array(260)
+const sums = new Float32Array(MOST_COLUMNS)
 /** The same from top to bottom. It goes row by row, since jumping from row to row for every cell is several times slower. */
 function blurDown(values: Float32Array, columns: number, { left, top, right, bottom }: Box, sigma: number): void {
   const reach = Math.min(PAD - 1, (Math.sqrt(6 * sigma * sigma + 1) - 1) / 2)
@@ -215,10 +233,10 @@ export class FigureArt {
   private readonly size: CellSize
   private readonly side: Side
 
-  constructor(size: CellSize, side: Side) {
+  constructor(size: CellSize, side: Side, columns = Math.ceil(STAGE.width / size.width)) {
     this.size = size
     this.side = side
-    this.columns = Math.ceil(STAGE.width / size.width)
+    this.columns = columns
     this.rows = Math.ceil(STAGE.height / size.height)
     const cells = this.columns * this.rows
     this.inside = new Uint8Array(cells)

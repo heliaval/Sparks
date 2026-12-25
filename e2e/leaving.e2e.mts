@@ -98,6 +98,31 @@ const colors = (page: Page, left: number, right: number) =>
     [left, right],
   )
 
+/** Both scores, as the app writes them in the corners: the digits of one picture, once no number rolls. */
+const scores = (page: Page) =>
+  page.evaluate(async () => {
+    const picture = () => new Promise((next) => requestAnimationFrame(next))
+    const draw = CanvasRenderingContext2D.prototype.fillText
+    let digits: { x: number; text: string }[] = []
+    CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number) {
+      // Where a spark lies on a score, its digits are drawn once more in black
+      if (this.font.includes('96px') && this.fillStyle !== '#0a0a0a') digits.push({ x, text })
+      draw.call(this, text, x, y)
+    }
+    try {
+      for (;;) {
+        await picture()
+        digits = []
+        await picture()
+        if (digits.length < 2 || new Set(digits.map(({ x }) => x)).size < digits.length) continue
+        digits.sort((a, b) => a.x - b.x)
+        return [digits.filter(({ x }) => x < 640), digits.filter(({ x }) => x > 640)].map((number) => Number(number.map(({ text }) => text).join(''))) as [number, number]
+      }
+    } finally {
+      CanvasRenderingContext2D.prototype.fillText = draw
+    }
+  })
+
 test('whoever is left alone keeps color and score past the middle, and the other one gets theirs back', async () => {
   const page = await open(['left', 'right'])
   await raiseHand(page, 'left', () => arrive(page, 'joining'))
@@ -105,12 +130,30 @@ test('whoever is left alone keeps color and score past the middle, and the other
   await playUntil(page, 'round', ['left', 'right'])
   await leave(page, 'left')
   await page.waitForTimeout(4500)
+  const before = await scores(page)
   await walkTo(page, 'right', 500)
-  await page.waitForTimeout(4000)
-  const [white, blue] = await colors(page, 440, 560)
+  // Right after the walk they are shown where they went
+  await page.waitForTimeout(800)
+  let [white, blue] = await colors(page, 440, 560)
+  for (const end = Date.now() + 700; (blue <= 500 || white >= blue / 10) && Date.now() < end; ) [white, blue] = await colors(page, 440, 560)
   expect(blue).toBeGreaterThan(500)
   expect(white).toBeLessThan(blue / 10)
+  const walked = await scores(page)
   await shoot(page, 'round-past-middle')
+  // Then the game brings them back to their own half
+  await page.waitForTimeout(4000)
+  ;[white, blue] = await colors(page, 890, 1010)
+  expect(blue).toBeGreaterThan(500)
+  expect(white).toBeLessThan(blue / 10)
+  expect((await colors(page, 440, 560))[1]).toBeLessThan(blue / 10)
+  const back = await scores(page)
+  await shoot(page, 'round-back-home')
+  // In the first round nobody loses points, so each number stays or grows on its own side
+  for (const side of [0, 1] as const) {
+    expect(walked[side]).toBeGreaterThanOrEqual(before[side])
+    expect(back[side]).toBeGreaterThanOrEqual(walked[side])
+  }
+  expect((await names(page)).at(-1)).toBe('round')
 })
 
 test('someone alone on the right plays on after the camera was gone for a moment', async () => {

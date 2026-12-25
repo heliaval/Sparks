@@ -26,10 +26,12 @@ import {
 } from '../contracts'
 import { dayOf } from '../data'
 import { idle } from '../idle'
+import { stretchOf } from '../wide'
 import { CONFETTI_SECONDS, introSeconds, type Face, type HomePhase, type StageRenderer, type StripFrame } from '../render'
 import { createFlow } from './flow'
 import { looksSame } from './looks-same'
 import { createPace, saves, type PaceLevel } from './pace'
+import { StageView } from './stage-view'
 import { warmUp } from './warm-up'
 
 /** Reads which of the few faces somebody makes. Null when it cannot be told, which draws a smile. Works only between `start` and `stop`. */
@@ -113,6 +115,8 @@ export function createSession(modules: Modules, place: Place): Session {
   let camera: VisionSource | null = null
   let faces: FaceReader | null = null
   let level: PaceLevel = 0
+  /** How much wider than 16:9 the window is, as the canvas shows it. */
+  const stretch = () => stretchOf(innerWidth, innerHeight)
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   let view: SessionView = { state: flow.state(), phase: 'eye', entries: leaderboard.top(BOARD_ENTRIES), offer: modules.savedStrip() }
 
@@ -141,6 +145,8 @@ export function createSession(modules: Modules, place: Place): Session {
     const board = place === 'booth' ? modules.createBoardLink() : null
     let running: { mode: InputMode; source: VisionSource; unsubscribe: () => void } | null = null
     let round: { id: string; engine: GameEngine; players: PerSide<PlayerKind>; last: RoundSnapshot } | null = null
+    /** Brings two players into their halves, and bodies into the world of the rules. */
+    const stage = new StageView()
     let waiting: { key: string; bodies: PerSide<Body> } | null = null
     let before = flow.state()
     /** The best picture of each of the first rounds, and what it was worth. */
@@ -246,7 +252,10 @@ export function createSession(modules: Modules, place: Place): Session {
       }
       if (screen.name === 'posing') (faces ??= modules.readFaces()).start()
       else faces?.stop()
-      if (screen.name === 'intro' && was.name !== 'roundEnd') [moments, poses] = [[], []]
+      if (screen.name === 'intro' && was.name !== 'roundEnd') {
+        ;[moments, poses] = [[], []]
+        stage.reset()
+      }
       if (screen.name === 'round') sounds.play('start')
       // A round without any goal of note still gives its last picture.
       if (screen.name === 'roundEnd' && screen.winner !== null) keepMoment(screen.match.rounds.length - 1, 0)
@@ -333,6 +342,7 @@ export function createSession(modules: Modules, place: Place): Session {
       // Without a camera picture everything stands still.
       if (screen.name === 'mouse' || (camera !== 'ready' && screen.name !== 'home')) return
       const frame = running.source.latest()
+      const seen = () => stage.see(frame, running?.mode === 'camera' && flow.state().source.players === 2, stretch())
       switch (screen.name) {
         case 'home': {
           owed += seconds
@@ -352,17 +362,19 @@ export function createSession(modules: Modules, place: Place): Session {
         }
         case 'joining': {
           const empty = SIDES.find((side) => !screen.joined[side])
-          return renderer?.drawPlayers(frame, empty === undefined ? {} : { empty })
+          return renderer?.drawPlayers(frame, empty === undefined ? { seconds } : { empty, seconds })
         }
         case 'intro': {
           roundOf(screen)
-          return renderer?.drawIntro(screen.options.round, introSeconds(screen.options.round) - screen.secondsLeft, seconds, { frame, bodies: bodiesBefore(screen, frame) })
+          const { shown, anchors } = seen()
+          return renderer?.drawIntro(screen.options.round, introSeconds(screen.options.round) - screen.secondsLeft, seconds, { frame: shown, bodies: bodiesBefore(screen, shown), anchors })
         }
         case 'round': {
           const now = roundOf(screen)
-          const events = now.engine.step(seconds, frame)
+          const { shown, rules, anchors } = seen()
+          const events = now.engine.step(seconds, rules)
           now.last = now.engine.snapshot()
-          renderer?.drawRound(now.last, events, seconds, { frame, wins: screen.match.wins })
+          renderer?.drawRound(now.last, events, seconds, { frame: shown, wins: screen.match.wins, anchors })
           write('--left', Math.ceil(now.last.secondsLeft))
           let worth = 0
           for (const event of events) {
@@ -379,9 +391,11 @@ export function createSession(modules: Modules, place: Place): Session {
           }
           return
         }
-        case 'roundEnd':
-          if (round) renderer?.drawRound(round.last, [], seconds, { frame, wins: screen.match.wins })
+        case 'roundEnd': {
+          const { shown, anchors } = seen()
+          if (round) renderer?.drawRound(round.last, [], seconds, { frame: shown, wins: screen.match.wins, anchors })
           return
+        }
         case 'posing':
           renderer?.drawBooth(frame, faces?.latest() ?? [null, null], seconds)
           spareAge += seconds

@@ -12,14 +12,16 @@
  * People are drawn only from outlines and a few places on the body, never from a camera picture.
  */
 import { otherSide, OUTLINE_POINTS, SIDES, STAGE, type Body, type GameEvent, type PerSide, type Renderer, type RoundNumber, type RoundSnapshot, type Side, type VisionFrame } from '../contracts'
+import { drawnAt, stretchOf } from '../wide'
 import { ASKING, HEAD, standing } from './bodies'
 import { clearPart, createCells, drawCells, type Cells } from './cells'
 import { drawConfetti } from './confetti'
 import { createEyeCells, drawEye, EYE_AT, PUPIL } from './eye'
 import { SettledFace, type Face } from './faces'
-import { FigureArt, figureShape, longer, maskShape, personShape, PLAIN, type Shape, type View } from './figure'
+import { FigureArt, figureShape, longer, maskShape, personShape, PLAIN, spreadFigure, type Shape, type View } from './figure'
 import { Crowd, Home, type HomePhase } from './home'
 import { drawIntroFrame } from './intro'
+import { Lens } from './lens'
 import { BODY, clamp, DUST, FINE, toward, type CellSize } from './look'
 import { drawBall, RoundArt } from './round'
 import { Depth, SteadyHead } from './steady'
@@ -40,6 +42,8 @@ export interface Scene {
   frame?: VisionFrame
   /** Rounds won, for the bars under the scores. */
   wins?: PerSide<number>
+  /** Where the players are spread from in a window wider than 16:9: see src/wide.ts. The middle without it. */
+  anchors?: Readonly<PerSide<number>>
 }
 
 /** `Renderer` with everything the hands-free screens need. All times are in seconds, `seconds` is always the time since the last picture. */
@@ -47,7 +51,7 @@ export interface StageRenderer extends Renderer {
   /** Home: the eye while nobody is there, then the light, then everybody. Returns what the tab should say. */
   drawHome(frame: VisionFrame, seconds: number): HomePhase
   /** Both players by side. `empty` marks the place that waits for a second player with an edge and nothing inside. */
-  drawPlayers(frame: VisionFrame, options?: { empty?: Side }): void
+  drawPlayers(frame: VisionFrame, options?: { empty?: Side; seconds?: number }): void
   /** The opening of a round at `time`, with the players small at the sides. `bodies` shows the computer: take it from the engine's snapshot. */
   drawIntro(round: RoundNumber, time: number, seconds: number, scene?: Scene & { bodies?: PerSide<Body> }): void
   drawRound(snapshot: RoundSnapshot, events: readonly GameEvent[], seconds: number, scene?: Scene): void
@@ -64,16 +68,23 @@ export interface StageRenderer extends Renderer {
   moment(): StripFrame | null
 }
 
+/** Where to show a player on the wide stage. `anchor` is null for a figure, whose joints are spread already. */
+type Aim = (side: Side, shape: Shape, stretch: number, anchor: number | null) => View
+const rest: Aim = (_, __, stretch, anchor) => (stretch === 1 ? PLAIN : { scale: 1, x: (anchor ?? 0) * (stretch - 1), y: 0 })
 /** The players at the sides of an opening: smaller, and never behind the frame in the middle wherever they stand. */
-function asideOf(side: Side, { head }: Shape): View {
+const aside: Aim = (side, { head }, stretch, anchor) => {
   const scale = 0.78
   const home = side ? 960 : 320
   const x = head?.x ?? home
-  return { scale, x: (side ? 1116 : 164) + (x - home) * 0.3 - x * scale, y: 720 * (1 - scale) }
+  // Of a figure that is spread already, what counts is how far it is from its own home
+  const from = anchor === null ? drawnAt(home, stretch) : home
+  return { scale, x: (side ? STAGE.width * stretch - 164 : 164) + (x - from) * 0.3 - x * scale, y: 720 * (1 - scale) }
 }
 /** Both players when a round is over: a step back, so nobody's head or hand is behind the line between the scores. */
-const BACK: View = { scale: 0.8, x: 0.1 * STAGE.width, y: 0.2 * STAGE.height }
+const back: Aim = (_, __, stretch, anchor) => ({ scale: 0.8, x: 0.1 * STAGE.width * stretch + 0.8 * (anchor ?? 0) * (stretch - 1), y: 0.2 * STAGE.height })
 const NONE: PerSide<number> = [0, 0]
+const MIDDLES: PerSide<number> = [STAGE.middle, STAGE.middle]
+const NOTHING: Shape = { size: 1, head: null, hands: [] }
 /** The booth: height of the heads, their places for two and for one, and their radius. */
 const BOOTH = { y: 262, two: [412, 868] as PerSide<number>, one: 640, r: 110 }
 /** Milliseconds per picture for new figures. What does not fit waits for the next picture. */
@@ -93,11 +104,19 @@ interface Seen {
   view: View
   face: Face | null
   passing?: boolean
+  /** The same on a stage of 1280, for the strip, when the window is wider. */
+  plain?: { shape: Shape; view: View }
 }
 
 export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still }: { reducedMotion: boolean }): StageRenderer {
   const ctx = canvas.getContext('2d')!
-  const cells = createCells(BODY)
+  let cells = createCells(BODY)
+  /** How much wider than 1280 the stage is, and what is free on each side of the 1280 in its middle. */
+  let stretch = 1
+  let margin = 0
+  const lens = new Lens()
+  /** The picture the lens saw last, and the seconds since then. */
+  let looked: { time: number; since: number } = { time: NaN, since: 0 }
   let fine: Cells | undefined
   let eye: Cells | undefined
   let demo: Cells | undefined
@@ -113,6 +132,8 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
   let waiting: { shape: Shape; made: number; used: number; beside: boolean } | null = null
   /** Where each player is shown now. It glides when the screen changes. */
   let place: PerSide<View> = [PLAIN, PLAIN]
+  /** What each place was going to, and for whom. */
+  const aimed: PerSide<{ aim: Aim; x: number; id: number | null } | null> = [null, null]
 
   // Characters are cut out ahead of time by the browser, once the letters are there.
   void loadFonts()
@@ -138,12 +159,37 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
   watcher.observe(canvas, { box: exact ? 'device-pixel-content-box' : 'content-box' })
   fit()
 
-  /** Empties the canvas and sets it to stage pixels. The stage stands on the lower border: on a taller screen people go on to the end of it. */
+  /**
+   * Empties the canvas and sets it to stage pixels. The stage stands on the lower border: on a taller screen people go on to the end of it.
+   * In a wider window it is as wide as the window, up to a limit.
+   */
   function begin(): void {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     const scale = Math.min(canvas.width / STAGE.width, canvas.height / STAGE.height)
-    ctx.setTransform(scale, 0, 0, scale, Math.round((canvas.width - STAGE.width * scale) / 2), Math.round(canvas.height - STAGE.height * scale))
+    round.stretch = stretch = canvas.height ? stretchOf(canvas.width, canvas.height) : 1
+    margin = (STAGE.width * (stretch - 1)) / 2
+    ctx.setTransform(scale, 0, 0, scale, Math.round((canvas.width - STAGE.width * stretch * scale) / 2), Math.round(canvas.height - STAGE.height * scale))
+    if (cells.columns === columnsOf(BODY)) return
+    cells = createCells(BODY, columnsOf(BODY))
+    fine = undefined
+    arts.clear()
+    // The empty place stands elsewhere now
+    waiting = null
+  }
+  const columnsOf = (size: CellSize) => Math.ceil((STAGE.width * stretch) / size.width)
+
+  /** Lets the virtual camera follow everybody in view. It moves with the camera's pictures, so that no figure is made more often than those come. */
+  function look(frame: VisionFrame, seconds: number, hidden = false): void {
+    looked.since += seconds
+    if (frame.time === looked.time) return
+    lens.see(frame.people, looked.since, stretch, hidden)
+    looked = { time: frame.time, since: 0 }
+  }
+  /** A player's place in Home, from which they go on into the round. */
+  const placeOf = (frame: VisionFrame, side: Side): View => {
+    const person = frame.people.find((one) => one.side === side)
+    return person ? lens.viewOf(person) : rest(side, NOTHING, stretch, STAGE.middle)
   }
 
   /** The characters of everybody in view, kept from picture to picture. `cost` is what the last update took, in milliseconds. */
@@ -164,7 +210,7 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
     const kept = all.map(({ who, side, view }) => {
       const key = `${who} ${side} ${size.width}`
       let one = arts.get(key)
-      if (!one) arts.set(key, (one = { art: new FigureArt(size, side), time: NaN, view, face: null, used: turn, waited: 0, cost: 0 }))
+      if (!one) arts.set(key, (one = { art: new FigureArt(size, side, columnsOf(size)), time: NaN, view, face: null, used: turn, waited: 0, cost: 0 }))
       one.used = turn
       return one
     })
@@ -199,12 +245,16 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
   let shown: { figures: readonly Seen[]; close: boolean } = { figures: [], close: false }
 
   /** What a side looks like: the camera's outline when there is one, else the mask or the computer's figure. */
-  function shapeOf(side: Side, frame: VisionFrame | undefined, body: Body | undefined): { who: string; shape: Shape; time: number } | null {
+  function shapeOf(side: Side, frame: VisionFrame | undefined, body: Body | undefined): { who: string; shape: Shape; time: number; plain?: Shape } | null {
     if (body === null) return null
-    if (body?.kind === 'figure') return { who: 'figure', shape: figureShape(body.figure), time: NaN }
+    if (body?.kind === 'figure') {
+      const plain = figureShape(body.figure)
+      return stretch === 1 ? { who: 'figure', shape: plain, time: NaN } : { who: 'figure', shape: figureShape(spreadFigure(body.figure, stretch)), time: NaN, plain }
+    }
     const person = frame?.people.find((one) => one.side === side)
     if (frame && person) return { who: String(person.id), shape: personShape(person), time: frame.time }
-    if (body) return { who: 'mask', shape: maskShape(body.mask), time: NaN }
+    // The mask of the rules is narrower than what is seen
+    if (body) return { who: 'mask', shape: maskShape(frame && stretch !== 1 ? frame.masks[side] : body.mask), time: NaN }
     return frame?.present[side] ? { who: 'mask', shape: maskShape(frame.masks[side]), time: frame.time } : null
   }
 
@@ -218,21 +268,39 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
     frame?: VisionFrame | undefined
     bodies?: PerSide<Body> | undefined
     seconds: number
-    /** Where to show each player. The camera's own place without it. */
-    viewOf?: (side: Side, shape: Shape) => View
+    aim: Aim
+    anchors?: Readonly<PerSide<number>> | undefined
     /** Parts of the stage without characters, as left, top, right and bottom. */
     clear?: readonly (readonly [number, number, number, number])[]
     shade?: (side: Side) => number
     boost?: (side: Side) => ((x: number, y: number) => number) | undefined
   }
-  function paintSides({ frame, bodies, seconds, viewOf, clear, shade, boost }: Sides): void {
+  function paintSides({ frame, bodies, seconds, aim, anchors = MIDDLES, clear, shade, boost }: Sides): void {
     cells.glyph.fill(0)
     const figures: Seen[] = []
+    const ids = SIDES.map((side) => frame?.people.find((one) => one.side === side)?.id ?? null)
+    // Two who changed sides go on from where each of them is shown
+    if (SIDES.some((side) => ids[side] !== null && aimed[otherSide(side)]?.id === ids[side])) {
+      place.reverse()
+      aimed.reverse()
+    }
     for (const side of depth.sides(frame?.people ?? [])) {
       const seen = shapeOf(side, frame, bodies?.[side])
       if (!seen) continue
-      place[side] = glide(place[side], viewOf?.(side, seen.shape) ?? PLAIN, seconds)
-      figures.push({ ...seen, side, view: place[side], face: null })
+      const { who, shape, time } = seen
+      const anchor = seen.plain ? null : anchors[side]
+      const goal = aim(side, shape, stretch, anchor)
+      // In a round a body is drawn where it is felt: when its anchor or the window changes, the place goes along at once
+      const was = aimed[side]
+      if (aim === rest && was?.aim === rest) place[side] = { ...place[side], x: place[side].x + goal.x - was.x }
+      aimed[side] = { aim, x: goal.x, id: ids[side]! }
+      const view = (place[side] = glide(place[side], goal, seconds))
+      const one: Seen = { who, side, shape, time, view, face: null }
+      if (stretch !== 1) {
+        const plain = seen.plain ?? shape
+        one.plain = { shape: plain, view: { ...view, x: view.x - goal.x + aim(side, plain, 1, anchor).x } }
+      }
+      figures.push(one)
     }
     for (const [k, art] of artsOf(figures, BODY).entries()) {
       const { side } = figures[k]!
@@ -247,18 +315,26 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
     drawHome(frame, seconds) {
       begin()
       tidy()
-      place = [PLAIN, PLAIN]
-      const phase = home.step(frame.people, seconds, still)
+      look(frame, seconds, home.eyeShown())
+      place = [placeOf(frame, 0), placeOf(frame, 1)]
+      const views = new Map(frame.people.map((person) => [person.id, lens.viewOf(person)]))
+      // The eye and the light are laid out in the middle, and look at where people are drawn
+      const drawn = frame.people.map((person) => {
+        const { scale, x, y } = views.get(person.id)!
+        const { head } = person
+        return { ...person, head: { x: head.x * scale + x - margin, y: head.y * scale + y, r: head.r * scale, confidence: head.confidence } }
+      })
+      const phase = home.step(drawn, seconds, still)
       if (home.eyeShown()) {
         eye ??= createEyeCells()
         const pupil = drawEye(eye, home.gaze)
-        drawCells(ctx, eye, EYE_AT.x, EYE_AT.y)
-        if (pupil) drawBall(ctx, pupil.x, pupil.y, PUPIL, '')
+        drawCells(ctx, eye, EYE_AT.x + margin, EYE_AT.y)
+        if (pupil) drawBall(ctx, pupil.x + margin, pupil.y, PUPIL, '')
         return phase
       }
       cells.glyph.fill(0)
       const light = home.light()
-      const lit = light && ((x: number, y: number) => (x - light.x) ** 2 + (y - light.y) ** 2 < light.r ** 2)
+      const lit = light && ((x: number, y: number) => (x - margin - light.x) ** 2 + (y - light.y) ** 2 < light.r ** 2)
       if (lit)
         for (let j = 0; j < cells.rows; j += 2)
           for (let i = j % 4; i < cells.columns; i += 4)
@@ -268,7 +344,7 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
             }
       const standings = crowd.stand(depth.sort(frame.people))
       const all = artsOf(
-        standings.map(({ person, side, shade }) => ({ who: String(person.id), side, shape: personShape(person), time: frame.time, view: PLAIN, face: null, passing: shade > 0 })),
+        standings.map(({ person, side, shade }) => ({ who: String(person.id), side, shape: personShape(person), time: frame.time, view: views.get(person.id)!, face: null, passing: shade > 0 })),
         BODY,
       )
       for (const [k, { person, side, shade }] of standings.entries()) {
@@ -280,16 +356,19 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
       return phase
     },
 
-    drawPlayers(frame, { empty } = {}) {
+    drawPlayers(frame, { empty, seconds = 1 / 60 } = {}) {
       begin()
       tidy()
-      place = [PLAIN, PLAIN]
-      paintSides({ frame, seconds: 1 })
+      look(frame, seconds)
+      place = [placeOf(frame, 0), placeOf(frame, 1)]
+      paintSides({ frame, seconds, aim: (side) => place[side] })
       if (empty === undefined || shown.figures.some((one) => one.side === empty)) return
-      const head = frame.people.find((one) => one.side === otherSide(empty) && one.head.confidence > 0)?.head
+      const beside = frame.people.find((one) => one.side === otherSide(empty) && one.head.confidence > 0)
+      const { scale, y } = place[otherSide(empty)]
+      const head = beside && { y: beside.head.y * scale + y, r: beside.head.r * scale }
       if (!waiting || turn - waiting.used > 30 || (head && !waiting.beside)) {
         const s = head ? clamp(head.r / HEAD, 0.7, 1.5) : 1.1
-        waiting = { shape: standing({ x: empty ? 914 : 366, y: head ? head.y + 9 * s : 244, s, arms: ASKING }), made: turn, used: turn, beside: Boolean(head) }
+        waiting = { shape: standing({ x: (empty ? 914 : 366) * stretch, y: head ? head.y + 9 * s : 244, s, arms: ASKING }), made: turn, used: turn, beside: Boolean(head) }
       }
       waiting.used = turn
       cells.glyph.fill(0)
@@ -297,14 +376,15 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
       drawCells(ctx, cells)
     },
 
-    drawIntro(number, time, seconds, { frame, bodies } = {}) {
+    drawIntro(number, time, seconds, { frame, bodies, anchors } = {}) {
       begin()
       tidy()
-      paintSides({ frame, bodies, seconds, viewOf: asideOf, shade: () => 1 })
+      paintSides({ frame, bodies, seconds, aim: aside, anchors, shade: () => 1 })
+      ctx.translate(margin, 0)
       drawIntroFrame(ctx, (demo ??= createDemoCells()), number, time, still)
     },
 
-    drawRound(snapshot, events, seconds, { frame, wins = NONE } = {}) {
+    drawRound(snapshot, events, seconds, { frame, wins = NONE, anchors } = {}) {
       begin()
       tidy()
       round.step(snapshot, events, seconds)
@@ -312,7 +392,8 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
         frame,
         bodies: snapshot.bodies,
         seconds,
-        viewOf: () => (snapshot.over ? BACK : PLAIN),
+        aim: snapshot.over ? back : rest,
+        anchors,
         clear: SIDES.map((side) => round.room(side)),
         shade: (side) => (snapshot.tired?.[side] ? 1 : 0),
         boost: (side) => round.ripple(side),
@@ -323,7 +404,7 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
     drawBooth(frame, faces, seconds) {
       begin()
       tidy()
-      fine ??= createCells(FINE)
+      fine ??= createCells(FINE, columnsOf(FINE))
       fine.glyph.fill(0)
       const figures: Seen[] = []
       const people = SIDES.map((side) => frame.people.find((one) => one.side === side && one.head.r > 0))
@@ -346,7 +427,8 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
         if (Math.hypot(offX, offY) > LOOSE || Math.abs(goal.scale / pose.goal.scale - 1) > 0.15) pose.goal = goal
         const part = still ? 1 : toward(seconds, 0.25)
         pose.now = { scale: pose.now.scale + (pose.goal.scale - pose.now.scale) * part, x: pose.now.x + (pose.goal.x - pose.now.x) * part, y: pose.now.y + (pose.goal.y - pose.now.y) * part }
-        figures.push({ who: String(person.id), side, shape: longer(personShape({ ...person, head }), long[side]), time: frame.time, view: pose.now, face })
+        const shape = longer(personShape({ ...person, head }), long[side])
+        figures.push({ who: String(person.id), side, shape, time: frame.time, view: { ...pose.now, x: pose.now.x + margin }, face, plain: { shape, view: pose.now } })
       }
       for (const [k, art] of artsOf(figures, FINE).entries()) art.paint(fine, figures[k]!.side * 3)
       shown = { figures, close: true }
@@ -355,11 +437,11 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
 
     drawConfetti(time, rows = 0) {
       begin()
-      if (!still) drawConfetti(ctx, time, rows)
+      if (!still) drawConfetti(ctx, time, rows, STAGE.width * stretch)
     },
 
     moment() {
-      const figures = shown.figures.map(({ side, shape, view, face }) => storeFigure(side, shape, view, face)).filter((one): one is StoredFigure => one !== null)
+      const figures = shown.figures.map(({ side, shape, view, face, plain }) => storeFigure(side, plain?.shape ?? shape, plain?.view ?? view, face)).filter((one): one is StoredFigure => one !== null)
       return figures.length ? { figures, close: shown.close } : null
     },
 
