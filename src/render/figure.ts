@@ -91,6 +91,8 @@ const FIRST = 90
 const LATER = 6
 /** A hand is a ball of this many head radii. */
 const HAND = 0.6
+/** The ball follows only what is more than this, in head radii. */
+const LAX = 0.16
 
 /** Shared room to work in, large enough for the finest grid. */
 const ROOM = 260 * 94
@@ -426,8 +428,12 @@ export class FigureArt {
       const hand = hands[side]
       const sure = hand && hand.confidence > 0 ? smooth(hand.confidence * 1.6) : 0
       if (sure > 0 && hand) {
-        this.handAt[side].x = hand.x
-        this.handAt[side].y = hand.y
+        // A ball that only trembles stays where it is, and one that moves is never further behind than this.
+        const at = this.handAt[side]
+        const off = Math.hypot(hand.x - at.x, hand.y - at.y)
+        const part = this.holding[side] > 0 ? Math.max(0, 1 - (LAX * head!.r) / off) : 1
+        at.x += (hand.x - at.x) * part
+        at.y += (hand.y - at.y) * part
       }
       this.holding[side] = this.fresh ? sure : this.holding[side] + (sure - this.holding[side]) * 0.35
       const r = head!.r * HAND * this.holding[side] * scale
