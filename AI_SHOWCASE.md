@@ -1,4 +1,4 @@
-# How we built sparks. with AI and WebStorm
+# How we built Sparks with AI and WebStorm
 
 We directed AI agents that designed, built and attacked the game, and WebStorm checked the code they handed back.
 
