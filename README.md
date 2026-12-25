@@ -1,4 +1,4 @@
-# sparks.
+![sparks.](design/banner/banner.png)
 
 A hands-free webcam duel for event booths. Two people walk up to a laptop, raise a hand, and fight over falling sparks with their bodies. Three minutes later they leave with a photo strip on their phones.
 
