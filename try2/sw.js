@@ -1,4 +1,4 @@
-const VERSION = '0f6a1a0d23909a52'
+const VERSION = '30b9baa59ce32033'
 const FILES = [
  "assets/Satoshi-Variable-CFg-z2ne.woff2",
  "assets/face_mesh-CN_dwoq4.js",
@@ -12,13 +12,13 @@ const FILES = [
  "assets/inconsolata-latin-ext-wght-normal-C75G6mlG.woff2",
  "assets/inconsolata-latin-wght-normal-DBskYKbm.woff2",
  "assets/inconsolata-vietnamese-wght-normal-C5Hzp2b_.woff2",
- "assets/index-BqEYgyB3.js",
+ "assets/index-BApe2CNT.js",
  "assets/index-CKX1_0hZ.css",
  "assets/selfie_segmentation-ZKOwSeXT.js",
  "assets/selfie_segmentation_landscape-De15ejCY.tflite",
  "assets/selfie_segmentation_solution_simd_wasm_bin-BWcS8PH4.wasm",
  "assets/selfie_segmentation_solution_simd_wasm_bin-CaaBtH8H.js",
- "assets/worker-CsDdtDAF.js",
+ "assets/worker-BWGw2LYz.js",
  ""
 ]
 /* global self, caches, clients, fetch, Request, URL, FILES, VERSION */
