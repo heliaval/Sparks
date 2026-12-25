@@ -96,4 +96,4 @@ The code is under the [MIT License](LICENSE). Typefaces, models and packages kee
 Made with :heart: for the [Cloud9 x JetBrains: Sky's The Limit Hackathon](https://cloud9.devpost.com/).
 
 **Sparks**<br>
-An Interactive Webcam Game for Event Booths
+An interactive webcam game for event booths
