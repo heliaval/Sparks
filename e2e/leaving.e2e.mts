@@ -132,10 +132,10 @@ test('whoever is left alone keeps color and score past the middle, and the other
   await page.waitForTimeout(4500)
   const before = await scores(page)
   await walkTo(page, 'right', 500)
-  // Right after the walk they are shown where they went
+  // Right after the walk they are shown where they went. Only their middle counts: the computer, white, plays on beside them and reaches past
   await page.waitForTimeout(800)
-  let [white, blue] = await colors(page, 440, 560)
-  for (const end = Date.now() + 700; (blue <= 500 || white >= blue / 10) && Date.now() < end; ) [white, blue] = await colors(page, 440, 560)
+  let [white, blue] = await colors(page, 500, 560)
+  for (const end = Date.now() + 700; (blue <= 500 || white >= blue / 10) && Date.now() < end; ) [white, blue] = await colors(page, 500, 560)
   expect(blue).toBeGreaterThan(500)
   expect(white).toBeLessThan(blue / 10)
   const walked = await scores(page)
