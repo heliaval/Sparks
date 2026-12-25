@@ -1,6 +1,6 @@
 # WebStorm log
 
-Working notes for the bonus prize (Best AI-Powered Workflow Story) and the "which JetBrains tools did what" answer. The public write-up, `AI_WORKFLOW.md`, is drafted from this.
+Working notes for the bonus prize (Best AI-Powered Workflow Story) and the "which JetBrains tools did what" answer. The public write-up, `AI_SHOWCASE.md`, is drafted from this.
 
 Add an entry each time a JetBrains tool does something useful. Take the screenshot at the time.
 
