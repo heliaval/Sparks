@@ -2,7 +2,7 @@
 
 **Where it stands since the join (December 24, 08:30):** everything in the table below is built. The five patches in `docs/speed` are in the code: do not apply them again. All four savings for slower computers are connected; `slowerCamera` looks at every second camera picture, 15 a second. What the joined app measures is under "The joined app" at the end. The rest of this page is how it got there.
 
-For whoever joins the camera, drawing, rules and sound. The limits are in `docs/plans/2026-12-24-polish.md` under "Speed". Line numbers are from December 24, about 05:00.
+For whoever joins the camera, drawing, rules and sound. The limits are at the top of `tools/perf.mts`. Line numbers are from December 24, about 05:00.
 
 **How the numbers were made.** Chrome on the booth laptop (Intel UHD 630 drawing at 1920 by 1080, 60 Hz), a generated camera clip, old and new in turns while other programs kept the processor busy. Compare only inside a row. "x4" means the page's thread was slowed four times. No real person, webcam, long day or heat was measured, and the real drawing and rules were measured on their own pages, not in the joined app.
 
