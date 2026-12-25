@@ -19,6 +19,26 @@ export const TUNE = {
   /** A real swat, not a spark bouncing off a body. It then flies at least `swatSpeed` toward the own wall. */
   swat: 220,
   swatSpeed: 520,
+  /** No hit sends a spark faster than this, so the eye can follow it. */
+  swatMost: 1000,
+  /** How much a hit sends it the way the hand goes, from 0 to 1. The rest is the shape of the hand, which a camera sees only roughly. */
+  swatAim: 0.35,
+  /** Seconds in which a side that hit a spark cannot hit it again, only take it along faster: a hand that swings back passes it. */
+  hitRest: 0.2,
+  /** The same after a swing home, so that the own head and shoulders are not in the way. */
+  homeRest: 0.35,
+  /** Bodies reach this far past their edge for sparks, in radii of the spark. */
+  reach: 0.6,
+  /** How a spark comes off a body: 1 is not at all, 2 as fast as it came. And the same off somebody in front of a camera who holds still. */
+  bounce: 1.75,
+  softBounce: 1.5,
+  /** An edge that went less than this in the last moment, in pixels, only trembles. A slow arm goes further. */
+  trembles: 8,
+  /** Seconds a spark can lie on a body or be stuck in it. Then it falls through for as long as `slips`. */
+  lies: 0.35,
+  slips: 1,
+  /** A spark inside a body comes out by at most this many pixels a step. */
+  pushOut: 4,
 
   // Tired arms: a side has effort from 0 to 1.
   /** Speed at which a hand counts as moving. */
@@ -47,6 +67,8 @@ export const TUNE = {
   strikeRest: 0.35,
   strikeToward: 0.3,
   throwSpeed: 650,
+  /** Seconds in which a spark gets most of the way to that speed. */
+  throwIn: 0.08,
   throwGravity: 0.35,
   bendRange: 320,
   bendRate: 6,

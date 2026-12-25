@@ -8,6 +8,9 @@ const HAND = 38
 const ARM = 23
 const FLOOR = 570
 
+/** Longest time between two moves of a hand that keeps going, in seconds: a mouse or finger can report less often than the screen draws. */
+const PAUSE = 0.06
+
 /** Where the hand of a new figure waits. */
 export const restingHand = (side: Side): Point => ({ x: side ? 860 : 420, y: 450 })
 
@@ -59,6 +62,7 @@ const toEdge = (posture: Posture, x: number, y: number) => Math.min(toTrunk(post
 /** A cut-out person with one reaching arm, for the mouse and the computer. */
 export class FigureSolid implements Solid {
   readonly headRise = Infinity
+  readonly trembles = false
   seen = false
   private readonly side: Side
   private now: Posture
@@ -67,6 +71,9 @@ export class FigureSolid implements Solid {
   private slow: Posture
   private vx = 0
   private vy = 0
+  /** Seconds since the hand moved, and between its last two moves. */
+  private since = Infinity
+  private pace = 0
 
   constructor(side: Side) {
     this.side = side
@@ -91,8 +98,18 @@ export class FigureSolid implements Solid {
       this.now = this.slow = this.posture(hand)
       this.vx = this.vy = 0
     }
-    this.vx += ((hand.x - this.now.hand.x) / seconds - this.vx) * 0.7
-    this.vy += ((hand.y - this.now.hand.y) / seconds - this.vy) * 0.7
+    const { hand: was } = this.now
+    this.since += seconds
+    if (hand.x !== was.x || hand.y !== was.y) {
+      this.pace = this.since < PAUSE ? this.since : seconds
+      this.since = 0
+    }
+    // Between two moves it is still going
+    if (!this.since || this.since > 0.99 * this.pace) {
+      const time = this.since ? seconds : this.pace
+      this.vx += ((hand.x - was.x) / time - this.vx) * 0.7
+      this.vy += ((hand.y - was.y) / time - this.vy) * 0.7
+    }
     const k = 1 - Math.exp(-seconds / TUNE.calmFor)
     const slow = this.slow.hand
     this.now = this.posture({ x: hand.x, y: hand.y })
@@ -128,6 +145,15 @@ export class FigureSolid implements Solid {
       edge: (toEdge(this.before, x, y) - distance) * 60,
       moved: Math.abs(toEdge(this.slow, x, y) - distance),
     }
+  }
+  motion(x: number, y: number): Point {
+    if (this.onArm(x, y)) return { x: this.vx, y: this.vy }
+    const { nx, ny, edge } = this.touch(x, y)
+    return { x: nx * edge, y: ny * edge }
+  }
+  /** A hand this wide does not jump over a spark. */
+  swept(): null {
+    return null
   }
   nearest(x: number, y: number, far: number): Point | null {
     if (!this.seen) return null

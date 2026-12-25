@@ -9,6 +9,22 @@ const FAST_CELLS = 8
 /** Seconds without a new picture after which nothing counts as moving, and the longest that a movement is carried on between pictures. */
 const STALE = 0.25
 const CARRY = 1 / 30
+/** Seconds for which a body or a part of it is kept that is missing from the pictures. */
+const KEEP = 0.12
+/** A part is missing when so many cells are gone that were further inside than the edge trembles, and hardly any came that far outside: an arm that moves leaves about as many as it takes. */
+const HOLE = 12
+const CAME = 0.2
+const TREMBLE = 1.5 * CELL
+/** Within so many seconds such a part comes back rather than swings, if this much of what comes was there before. */
+const BACK = 0.5
+const SAME = 0.8
+/** Only of a body that has not moved for so many seconds: an arm that is pulled back leaves its place without going anywhere else, too. */
+const RESTED = 0.2
+/** Cells around a place in which its movement is measured, and how near the edge they are. */
+const WINDOW = 9
+const RIM = 2 * CELL
+/** And how far inside the body the middle of them is, in pixels. */
+const DEEP = 4 * CELL
 /** Smallest body in cells. */
 const LEAST = 120
 /** Distances further from the edge than this are all the same. */
@@ -111,9 +127,16 @@ function at(from: Grid, x: number, y: number): number {
   return (from[cell]! * (1 - u) + from[cell + 1]! * u) * (1 - v) + (from[cell + W]! * (1 - u) + from[cell + W + 1]! * u) * v
 }
 
+function isEmpty(mask: Mask): boolean {
+  let count = 0
+  for (let i = 0; i < N; i++) if (mask[i]! >= 128 && ++count >= LEAST) return false
+  return true
+}
+
 /** A person as the camera sees them. Keeps its own copy of the mask. */
 export class OutlineSolid implements Solid {
   readonly headRise = 150
+  readonly trembles = true
   seen = false
   fast = false
   front: Point | null = null
@@ -136,6 +159,15 @@ export class OutlineSolid implements Solid {
   private age = 0
   /** Seconds since the picture, up to `CARRY`: a moving edge is carried on until the next one. */
   private carry = 0
+  /** Seconds since the last picture that was taken over, while the body is missing. */
+  private missing = 0
+  /** The body before a part went missing, and how many seconds ago that was. */
+  private readonly whole = new Uint8Array(N)
+  private broken = Infinity
+  /** Seconds without a fast movement. */
+  private calm = 0
+  /** Seconds between the last two pictures, as long as the newest one has just come. 0 otherwise. */
+  private jump = 0
   private top: Point | null = null
   private headR = 0
   private trusted: { top: number; body: number } | null = null
@@ -145,13 +177,29 @@ export class OutlineSolid implements Solid {
   set(mask: Mask, seconds: number, head: Head | null = null): void {
     if (!(seconds > 0)) return
     // Further out every distance is the same and stays the same, so after the first picture only the surroundings of the body are worked out.
+    const since = seconds + this.missing
+    this.broken += seconds
+    this.calm = this.fast ? 0 : this.calm + seconds
+    const part = this.seen ? this.compare(mask) : null
+    if (this.seen && since < KEEP + seconds && (isEmpty(mask) || part === 'gone')) {
+      if (part === 'gone' && !this.missing) {
+        this.whole.set(this.own)
+        this.broken = 0
+      }
+      this.missing = since
+      this.wait(seconds)
+      return
+    }
+    this.missing = 0
+    seconds = since
     const body = this.find(mask)
     const box = this.fresh ? WHOLE : this.box
     measure(mask, false, this.raw, box)
     measure(mask, true, this.raw, body)
     const next = soften(soften(this.raw, this.half, box), this.spare, box)
-    if (this.fresh) {
-      // A new outline is not a movement
+    const still = this.fresh || part !== null
+    if (still) {
+      // A new outline is not a movement, nor is a part that is lost or found again
       this.fresh = false
       this.shape.set(next)
       this.slow.set(next)
@@ -175,9 +223,29 @@ export class OutlineSolid implements Solid {
     this.own.set(mask)
     this.seen = true
     this.age = this.carry = 0
+    this.jump = still ? 0 : seconds
     this.findFront()
     this.headR = head?.r ?? -deepest * HEAD_OF_TRUNK
     this.findHead(head && { x: head.x, y: head.y }, seconds)
+  }
+
+  /** Whether a part of the body is suddenly missing that did not go anywhere, or is back. */
+  private compare(mask: Mask): 'gone' | 'back' | null {
+    const { own, raw, whole, box } = this
+    let [gone, came, again] = [0, 0, 0]
+    for (let y = box.top; y < box.bottom; y++) {
+      for (let i = y * W + box.left; i < y * W + box.right; i++) {
+        const is = mask[i]! >= 128
+        if (is === own[i]! >= 128 || Math.abs(raw[i]!) < TREMBLE) continue
+        if (!is) gone++
+        else {
+          came++
+          if (whole[i]! >= 128) again++
+        }
+      }
+    }
+    if (this.calm > RESTED && gone >= HOLE && came < gone * CAME) return 'gone'
+    return this.broken < BACK && came >= HOLE && gone < came * CAME && again > came * SAME ? 'back' : null
   }
 
   /** The cells the body is in now, and one around it. Lets `box` grow to hold them. */
@@ -207,6 +275,7 @@ export class OutlineSolid implements Solid {
 
   /** Call when no new picture came. */
   wait(seconds: number): void {
+    this.jump = 0
     this.age += seconds
     this.carry = Math.min(CARRY, this.age)
     if (this.age < STALE || !this.fast) return
@@ -220,6 +289,9 @@ export class OutlineSolid implements Solid {
     if (!this.seen) return
     this.seen = this.fast = false
     this.fresh = true
+    this.missing = this.jump = 0
+    this.broken = Infinity
+    this.calm = 0
     this.top = this.trusted = this.front = null
     for (const distances of [this.shape, this.slow]) distances.fill(FAR)
     this.change.fill(0)
@@ -309,6 +381,50 @@ export class OutlineSolid implements Solid {
     // In the middle of a limb no side is nearer than the other
     if (length < 0.2 * CELL || !this.seen) return { level, ...NOWHERE }
     return { level, nx: nx / length, ny: ny / length, slope: 1 / SOFT, edge: -at(this.change, x, y), moved: Math.abs(distance - at(this.slow, x, y)) }
+  }
+  /** Every piece of the edge tells how fast it moves outward. This is the one movement that fits all of them near this place best. */
+  motion(x: number, y: number): Point {
+    if (!this.seen || !this.fast) return { x: 0, y: 0 }
+    const { shape, change } = this
+    const { nx, ny, edge } = this.touch(x, y)
+    // From inside, to see both sides of an arm. The edge was carried on since the picture
+    const back = DEEP + edge * this.carry
+    const column = Math.floor((x - nx * back) / CELL)
+    const row = Math.floor((y - ny * back) / CELL)
+    let [xx, xy, yy, xc, yc] = [0, 0, 0, 0, 0]
+    for (let j = Math.max(1, row - WINDOW); j <= Math.min(H - 2, row + WINDOW); j++) {
+      for (let i = Math.max(1, column - WINDOW); i <= Math.min(W - 2, column + WINDOW); i++) {
+        const cell = j * W + i
+        if (Math.abs(shape[cell]!) > RIM) continue
+        const gx = shape[cell + 1]! - shape[cell - 1]!
+        const gy = shape[cell + W]! - shape[cell - W]!
+        const length = Math.hypot(gx, gy)
+        if (length < 0.2 * CELL) continue
+        const [ux, uy, out] = [gx / length, gy / length, -change[cell]!]
+        xx += ux * ux
+        xy += ux * uy
+        yy += uy * uy
+        xc += ux * out
+        yc += uy * out
+      }
+    }
+    // A straight edge does not tell about movement along it: then there is none
+    const calm = 0.05 * (xx + yy) + 1e-6
+    const all = (xx + calm) * (yy + calm) - xy * xy
+    return { x: ((yy + calm) * xc - xy * yc) / all, y: ((xx + calm) * yc - xy * xc) / all }
+  }
+  /** Looks back along the movement in the picture before, and ahead along it in the newest one: a hand that was on one side is now on the other. */
+  swept(x: number, y: number): Point | null {
+    if (!this.jump || !this.fast || at(this.shape, x, y) > FAR / 2) return null
+    const way = this.motion(x, y)
+    if (Math.hypot(way.x, way.y) < TUNE.fast) return null
+    const passed = (shape: Grid, sign: 1 | -1) => {
+      // A little further than it went, since the speed is an average that comes late
+      for (let part = 0; part <= 1.5; part += 0.25) if (at(shape, x + sign * part * way.x * this.jump, y + sign * part * way.y * this.jump) < 0) return true
+      return false
+    }
+    // After `set` the spare grid still holds the picture before
+    return at(this.spare, x, y) > 0 && passed(this.spare, -1) && passed(this.shape, 1) ? way : null
   }
   nearest(x: number, y: number, far: number): Point | null {
     const inside = this.distance(x, y) <= 0

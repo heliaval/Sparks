@@ -4,7 +4,7 @@ import { holdEmbers } from './embers'
 import { Habit } from './habit'
 import { createRng, type Rng } from './rng'
 import type { Solid } from './solid'
-import { moveSpark } from './sparks'
+import { moveSpark, sweep } from './sparks'
 import { clamp, MIDDLE, radiusOf, TUNE } from './tune'
 
 /** A spark with everything the rules remember about it. */
@@ -18,6 +18,9 @@ export interface LiveSpark extends Spark {
   strikeAt: number
   /** Where the rival's crown was when this became a throw. It flies there, so ducking helps. */
   target: Point | null
+  /** Who hit it last with a swing, and when. */
+  hitBy: Side | null
+  hitAt: number
   /** Since when it flies the way it does now. Players need a moment to notice. */
   since: number
   /** Seconds in which it passes the side it came from, and in which it cannot be caught. */
@@ -131,6 +134,7 @@ export class Game {
     if (!(seconds > 0) || this.over) return
     this.tire(seconds)
     this.followHeads(seconds)
+    for (const spark of this.sparks) sweep(this, spark)
     this.unused = Math.min(0.1, this.unused + seconds)
     while (this.unused >= TUNE.step - 1e-9 && !this.over) {
       this.unused -= TUNE.step
@@ -155,7 +159,7 @@ export class Game {
 
   spark(x: number, y: number, vx: number, vy: number, value = 1): LiveSpark {
     const spark: LiveSpark = {
-      id: ++this.ids, x, y, vx, vy, value, r: radiusOf(value), thrownBy: null, by: null, swatted: false, strike: null, strikeAt: 0, target: null,
+      id: ++this.ids, x, y, vx, vy, value, r: radiusOf(value), thrownBy: null, by: null, swatted: false, strike: null, strikeAt: 0, target: null, hitBy: null, hitAt: -9,
       since: this.time, freeOf: null, free: 0, noCatch: 0, stuck: 0, dead: false,
     }
     this.sparks.push(spark)

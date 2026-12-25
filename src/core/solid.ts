@@ -23,12 +23,18 @@ export interface Head extends Point {
 export interface Solid {
   /** Someone is there. */
   readonly seen: boolean
+  /** Its edge shakes from picture to picture, as a camera shows it. */
+  readonly trembles: boolean
   /** An arm is moving at more than `TUNE.fast`. */
   readonly fast: boolean
   /** Middle of the moving hand, or null while nothing moves fast. */
   readonly front: Point | null
   level(x: number, y: number): number
   touch(x: number, y: number): Touch
+  /** How fast the part of the body at this place moves, and which way. A part that only grows or shrinks, as in a bad picture, does not move. */
+  motion(x: number, y: number): Point
+  /** The movement of a hand that passed over this place between the last two pictures, or null. */
+  swept(x: number, y: number): Point | null
   /** The closest place on the edge within `far`, or null. */
   nearest(x: number, y: number, far: number): Point | null
   /** Whether this place belongs to a raised arm or hand and not to the head or shoulders. */

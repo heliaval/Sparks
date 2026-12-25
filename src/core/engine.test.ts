@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { GRID, ROUND_SECONDS, type GameEvent, type Mask, type Person, type RoundNumber, type RoundOptions, type VisionFrame } from '../contracts'
 import { person } from '../data/people.fixture'
 import { createEngine, topOfHead } from './engine'
+import { FigureSolid } from './figure'
 
 const EMPTY: Mask = new Uint8Array(GRID.length)
 const FRAME: VisionFrame = { time: 0, status: 'ready', room: 'learned', masks: [EMPTY, EMPTY], present: [false, false], people: [], hand: null }
@@ -93,6 +94,25 @@ describe('the mouse', () => {
     engine.step(1 / 60, { ...FRAME, hand: { x: 1280, y: 0 } })
     const { x, y } = handAt(engine)!
     expect(Math.hypot(x - 290, y - 570)).toBeCloseTo(420)
+  })
+  test('a hand that arrives less often than the screen draws is as fast as it really is', () => {
+    // 900 pixels a second, seen in every picture or in every third
+    const push = (every: number) => {
+      const body = new FigureSolid(0)
+      const speeds: number[] = []
+      for (let k = 0; k < 24; k++) {
+        body.set({ x: 300 + 15 * (k - (k % every)), y: 400 }, 1 / 60)
+        if (k > 12) speeds.push(body.motion(300 + 15 * (k - (k % every)), 400).x)
+      }
+      return speeds
+    }
+    for (const speed of [...push(1), ...push(3)]) expect(Math.abs(speed - 900)).toBeLessThan(60)
+  })
+  test('and it stops when no move comes any more', () => {
+    const body = new FigureSolid(0)
+    for (let k = 0; k <= 6; k++) body.set({ x: 300 + 45 * k, y: 400 }, 1 / 60)
+    for (let k = 0; k < 6; k++) body.set({ x: 570, y: 400 }, 1 / 60)
+    expect(body.fast).toBe(false)
   })
   test('waits without a hand and ignores a broken one', () => {
     const engine = mouse()

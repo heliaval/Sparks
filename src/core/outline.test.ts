@@ -3,6 +3,7 @@ import { GRID, type Mask, type Point } from '../contracts'
 import { person } from '../data/people.fixture'
 import { Game } from './game'
 import { OutlineSolid } from './outline'
+import { TUNE } from './tune'
 
 const FRAME = 1 / 30
 const DOWN: Point = { x: 180, y: 560 }
@@ -113,4 +114,83 @@ test('it keeps its own copy, and the last one after the person left', () => {
   expect(body.head()).toBeNull()
   expect(body.mask()).toEqual(copy)
   expect(copy.length).toBe(GRID.length)
+})
+
+describe('a camera that loses something for a moment', () => {
+  const hand = { x: 480, y: 400 }
+  test('one or two empty pictures do not take the body away, more do', () => {
+    const body = new OutlineSolid()
+    for (let i = 0; i < 5; i++) body.set(at(hand), FRAME)
+    const nobody = new Uint8Array(GRID.length)
+    body.set(nobody, FRAME)
+    body.set(nobody, FRAME)
+    expect(body.level(480, 400)).toBeGreaterThan(0.5)
+    for (let i = 0; i < 4; i++) body.set(nobody, FRAME)
+    expect(body.level(480, 400)).toBe(0)
+  })
+  /** Still for a while, then the arm is gone for so many pictures, then it is back. Returns the fastest an edge comes at the hand. */
+  const without = Uint8Array.from(at(hand), (v, i) => (i % GRID.width > 42 && i < 62 * GRID.width ? 0 : v))
+  const back = (lost: number) => {
+    const body = new OutlineSolid()
+    for (let i = 0; i < 15; i++) body.set(at(hand), FRAME)
+    for (let i = 0; i < lost; i++) body.set(without, FRAME)
+    const during = body.level(480, 400)
+    let fastest = 0
+    for (let i = 0; i < 4; i++) {
+      body.set(at(hand), FRAME)
+      fastest = Math.max(fastest, body.touch(480, 365).edge, Math.hypot(body.motion(480, 365).x, body.motion(480, 365).y))
+    }
+    return { during, fastest }
+  }
+  test('an arm that is lost from a still body for a moment stays', () => {
+    expect(back(2).during).toBeGreaterThan(0.5)
+    expect(back(8).during).toBe(0)
+  })
+  test.each([1, 3, 6])('and it does not push when it is back after %i pictures', (lost) => {
+    expect(back(lost).fastest).toBeLessThan(TUNE.swat)
+  })
+  test('an arm that is pulled back in a movement is gone at once', () => {
+    const body = new OutlineSolid()
+    for (let i = 0; i < 15; i++) body.set(at(hand), FRAME)
+    for (let i = 1; i <= 4; i++) body.set(at({ x: 480 - 35 * i, y: 400 + 25 * i }), FRAME)
+    body.set(without, FRAME)
+    expect(body.level(480, 400)).toBe(0)
+  })
+  test('an arm that only gets thicker does not count as moving', () => {
+    const body = new OutlineSolid()
+    const thin = at(hand)
+    const thick = thin.slice()
+    for (let y = 2; y < GRID.height - 2; y++)
+      for (let x = 2; x < GRID.width - 2; x++) {
+        const cell = y * GRID.width + x
+        if ([-2, -1, 1, 2, -2 * GRID.width, -GRID.width, GRID.width, 2 * GRID.width].some((by) => thin[cell + by]! >= 128)) thick[cell] = 255
+      }
+    for (let i = 0; i < 5; i++) body.set(thin, FRAME)
+    body.set(thick, FRAME)
+    const { edge } = body.touch(480, 365)
+    expect(edge).toBeGreaterThan(200)
+    const { y } = body.motion(480, 365)
+    // Without that it would count as fast as a swing
+    expect(-y).toBeLessThan(TUNE.swat)
+  })
+  test('the movement of a swung hand is known at every side of it', () => {
+    const body = new OutlineSolid()
+    for (let i = 0; i <= 5; i++) body.set(at({ x: 440 + i * 30, y: 400 }), FRAME)
+    for (const [x, y] of [[618, 400], [606, 380], [606, 420]] as const) {
+      const way = body.motion(x, y)
+      expect(way.x).toBeGreaterThan(400)
+      expect(Math.abs(way.y)).toBeLessThan(0.5 * way.x)
+    }
+  })
+})
+
+test('a hand that jumps over a place from one picture to the next has passed it', () => {
+  const body = new OutlineSolid()
+  for (let i = 0; i < 5; i++) body.set(at({ x: 440, y: 400 }), FRAME)
+  body.set(at({ x: 540, y: 400 }), FRAME)
+  expect(body.swept(490, 400)!.x).toBeGreaterThan(400)
+  expect(body.swept(700, 400)).toBeNull()
+  expect(body.swept(300, 400)).toBeNull()
+  body.wait(1 / 60)
+  expect(body.swept(490, 400)).toBeNull()
 })
