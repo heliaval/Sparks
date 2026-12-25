@@ -1,4 +1,4 @@
-const VERSION = '796282e74ed97377'
+const VERSION = 'b1bf5362e5660fb2'
 const FILES = [
  "assets/Satoshi-Variable-CFg-z2ne.woff2",
  "assets/face_mesh-CN_dwoq4.js",
@@ -12,7 +12,7 @@ const FILES = [
  "assets/inconsolata-latin-ext-wght-normal-C75G6mlG.woff2",
  "assets/inconsolata-latin-wght-normal-DBskYKbm.woff2",
  "assets/inconsolata-vietnamese-wght-normal-C5Hzp2b_.woff2",
- "assets/index-CzctVfEk.js",
+ "assets/index-3mV6CrNo.js",
  "assets/index-DWFIuXzx.css",
  "assets/selfie_segmentation-ZKOwSeXT.js",
  "assets/selfie_segmentation_landscape-De15ejCY.tflite",
