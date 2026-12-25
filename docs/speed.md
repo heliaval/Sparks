@@ -44,7 +44,7 @@ The mask then differs by at most 1 of 255 (203 pictures; the closer look was not
 **10. Stuck worker.** Keep 60 ticks until a worker has given its first answer from the model, then 10. The start needs up to 8 s of silence.
 
 **For the booth, no code:**
-- `--force_high_performance_gpu` in the flags of `booth/start.mjs` uses the RTX 2080. With 1: worker 20 to 21 ms against 36 to 48, outline age 40 to 42 ms against 64 to 83. More heat; hours were not tested.
+- `--force_high_performance_gpu` uses the RTX 2080. It brought much before the one readback (1) and next to nothing since, so it is not in `booth/start.mjs`: see "From the camera to the drawing". To try it anyway, start `node booth/start.mjs --force_high_performance_gpu`. More heat; hours were not tested.
 - Start the booth once before the doors open, always with its own profile. The first start froze the picture for about 2 s and had its model after 5.8 s, later ones after 1.0 to 1.8 s.
 
 ## Drawing
@@ -115,6 +115,35 @@ Production build in a full-screen window, 1920 by 1080, Intel UHD 630, two simul
 - A standstill used to count as a slow picture: on a busy computer two or three of them switched the closer looks off, and raised hands were no longer found. Now one picture counts as at most three times too slow (`src/vision/slowness.ts`).
 - With the page four times slower, one run: 9.1 / 15.2 ms script in a round at 60 pictures a second. The strip is painted one frame per picture and has no long task left (155 to 158 ms before). Making the code still takes one task of about 115 ms there, 24 at normal speed.
 - What reads faces now loads after the people model. Loading both at once had cost the first start about 2 s (5.2 and 5.4 s until the people model was ready, 3.4 and 3.4 after, headless); a start with a kept profile became about 0.2 s slower (0.6 to 0.8).
+
+## From the camera to the drawing
+
+December 24, evening. Production build, a round against drawn people from a clip, Intel UHD 630. Old and new in turns, four pairs in a full-screen window at 1920 by 1080, the laptop 49 to 100% busy with other work. Means in ms, from the moment the browser has the camera picture until the page begins to draw what was found in it.
+
+| Step | Before | After |
+|---|---|---|
+| Picture waits for the page | 8.6 | 1.4 |
+| To the worker | 0.4 | 0.3 |
+| Model: pictures drawn, model started | 3.3 | 3.1 |
+| Waiting for the graphics chip and reading the answer | 11.9 | 11.7 |
+| Finding the players in it | 8.0 | 7.9 |
+| Back to the page | 0.4 | 0.5 |
+| Waiting for the screen's next picture | 7.5 | 7.8 |
+| **Together** | **40.0** | **32.7** |
+
+The outline on show was 51 ms old at the median before and 40 after. 60 pictures a second on the screen in both, 24 to 30 outlines before and 28 to 30 after, memory alike.
+
+- **Pictures come straight from the camera** (`MediaStreamTrackProcessor` in `src/vision/camera.ts`). A video hands them out only with the next picture of the screen. Browsers without it use the video as before. The camera's own count gives the time between two pictures (`src/vision/moment.ts`).
+- **Comparing with the room** takes 0.8 instead of 1.5 ms with the same result, measured alone.
+
+Tried and left out:
+- **The faster chip.** In 6 pairs at a similar load a round was drawn between 2 ms later and 5 ms sooner, which the load explains as well. Home gained about 3 ms. The graphics process took 50 MB more, and one of 8 runs never reached a round, cause unknown. Most of the wait is not computing on the chip. A page cannot ask for it either: Chrome on Windows gave the Intel chip for every `powerPreference`.
+- **60 pictures a second from the camera.** With a 60 Hz clip the worker, which needs 17 to 29 ms, was seldom free in time. The outline was as old or older (37 to 57 ms against 37 to 40), and the computer busier.
+- **Drawing moving parts ahead.** Calculated with the smoothest natural reach, 17 ms ahead already goes 11 px past the point where the hand stops, more than a cell, and 43 px when it stops dead.
+
+A second series the same evening, by somebody else and with the laptop 36 to 89% busy: 41.4 ms before and 27.3 after in a window (four pairs), 34.3 and 28.0 headless (four pairs). On a calm laptop the gain is smaller.
+
+A real webcam was not measured. Its own delay (exposure, cable, unpacking) comes on top and is not in any number here.
 
 ## A simulated booth day
 

@@ -124,6 +124,17 @@ export function probe({ trouble, asks }: ProbeOptions): void {
     return requestVideoFrameCallback.call(this, listener)
   }
 
+  // Where the pictures come straight from the camera, no video is asked
+  const { read } = ReadableStreamDefaultReader.prototype
+  ReadableStreamDefaultReader.prototype.read = async function (this: ReadableStreamDefaultReader) {
+    const answer = await read.call(this)
+    if (answer.value instanceof VideoFrame) {
+      first('first camera picture')
+      note(camera, performance.now())
+    }
+    return answer
+  }
+
   /* Trouble. The names show up in the report. */
   const kept: unknown[] = []
   function injectedBlock() {

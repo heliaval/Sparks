@@ -52,7 +52,8 @@ function gain(picture: Uint8ClampedArray, room: RoomPicture, body: Float32Array 
   counts.fill(0)
   let total = 0
   for (let i = 0; i < N; i += 3) {
-    const [now, before] = [picture[i * 4 + k]!, room[i * 4 + k]!]
+    const now = picture[i * 4 + k]!
+    const before = room[i * 4 + k]!
     if ((body && body[i]! > 0.3) || now < 8 || now > 250 || before < 8 || before > 250) continue
     // Ratios from 1/8 to 8 on a logarithmic scale
     counts[clamp(Math.round((Math.log2(before / now) / 6 + 0.5) * (LEVELS - 1)), 0, LEVELS - 1)]!++
@@ -74,9 +75,14 @@ export function compare(picture: Uint8ClampedArray, room: RoomPicture, body: Flo
   const noise = Math.max(1, gr, gg, gb)
   let free = 0
   let wrong = 0
+  // One by one: as lists in brackets this takes twice as long, a millisecond more for every picture
   for (let i = 0, p = 0; i < N; i++, p += 4) {
-    const [r, g, b] = [picture[p]! * gr, picture[p + 1]! * gg, picture[p + 2]! * gb]
-    const [R, G, B] = [room[p]!, room[p + 1]!, room[p + 2]!]
+    const r = picture[p]! * gr
+    const g = picture[p + 1]! * gg
+    const b = picture[p + 2]! * gb
+    const R = room[p]!
+    const G = room[p + 1]!
+    const B = room[p + 2]!
     const limit = (18 + 3 * room[p + 3]!) * noise
     const off = Math.max(Math.abs(r - R), Math.abs(g - G), Math.abs(b - B))
     let value = clamp(off / limit - 0.5, 0, 1)

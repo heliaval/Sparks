@@ -2,6 +2,7 @@
 import { SIDES, type CameraProblem, type CameraStatus, type LearnResult, type Mask, type PerSide, type Person, type RoomStatus, type Side, type VisionSource } from '../contracts'
 import type { FromWorker, Method, Mode, ToWorker } from './messages'
 import { createFeed, emptyMasks } from './feed'
+import { createMoments } from './moment'
 import { PEOPLE_LENGTH, unpackPeople } from './people'
 import { asksWhy, createWhy } from './why'
 
@@ -26,6 +27,10 @@ const SILENT = { before: 60, after: 10 }
 const LEARN_TIMEOUT = 8000
 /** Milliseconds between two pictures for a slow computer. With 30 a second from the camera that is every second one. */
 const SLOWER = 45
+
+/** Chrome's way to get the pictures of a camera as they come. A video shows them only with the next picture of the screen, half of one later on average. */
+type PictureStream = new (init: { track: MediaStreamTrack }) => { readable: ReadableStream<VideoFrame> }
+const { MediaStreamTrackProcessor: Processor } = globalThis as { MediaStreamTrackProcessor?: PictureStream }
 
 const problemOf = (error: unknown): CameraProblem => {
   switch (error instanceof DOMException ? error.name : '') {
@@ -58,6 +63,8 @@ export function createCameraSource(): CameraSource {
   /** Goes up whenever the camera is opened or closed, so late answers of an earlier try are ignored. */
   let turn = 0
   let video: HTMLVideoElement | null = null
+  /** The newest picture, where they come straight from the camera. */
+  let direct: VideoFrame | null = null
   let timer: ReturnType<typeof setInterval> | undefined
   let status: CameraStatus = 'off'
   let roomStatus: RoomStatus = 'unknown'
@@ -150,7 +157,45 @@ export function createCameraSource(): CameraSource {
     pass()
   }
 
-  /** Notes every new picture of the camera. */
+  /** Takes every picture straight from the camera. When that breaks off without a reason, the video takes over. */
+  async function follow(source: HTMLVideoElement, track: MediaStreamTrack, Pictures: PictureStream) {
+    const at = createMoments()
+    try {
+      const reader = new Pictures({ track }).readable.getReader()
+      for (;;) {
+        const { value: picture } = await reader.read()
+        if (!picture) break
+        if (source !== video) {
+          picture.close()
+          return void reader.cancel()
+        }
+        // Nobody sees a hidden page
+        if (document.hidden) {
+          picture.close()
+          continue
+        }
+        direct?.close()
+        direct = picture
+        quiet = 0
+        why?.taken()
+        newest = at(picture.timestamp, performance.now())
+        pass()
+      }
+    } catch (error) {
+      console.warn('The pictures come from the video from now on.', error)
+    }
+    if (source === video && track.readyState === 'live') play(source)
+  }
+
+  function play(source: HTMLVideoElement) {
+    direct?.close()
+    direct = null
+    watch(source)
+    // Rejects when the camera is closed at once. A video that does not play is noticed as stalled.
+    source.play().catch(() => {})
+  }
+
+  /** Notes every new picture of the video. */
   function watch(source: HTMLVideoElement) {
     source.requestVideoFrameCallback((now, picture) => {
       if (source !== video) return
@@ -164,7 +209,7 @@ export function createCameraSource(): CameraSource {
 
   function grab(): VideoFrame | null {
     try {
-      return video && new VideoFrame(video)
+      return direct?.clone() ?? (video && new VideoFrame(video))
     } catch {
       return null
     }
@@ -196,6 +241,8 @@ export function createCameraSource(): CameraSource {
     }
     video.srcObject = null
     video = null
+    direct?.close()
+    direct = null
     newest = 0
     fresh = true
   }
@@ -232,9 +279,8 @@ export function createCameraSource(): CameraSource {
     fresh = true
     video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream })
     open = now
-    watch(video)
-    // Rejects when the camera is closed at once. A video that does not play is noticed as stalled.
-    video.play().catch(() => {})
+    if (Processor) void follow(video, stream.getVideoTracks()[0]!, Processor)
+    else play(video)
   }
 
   function tick() {
