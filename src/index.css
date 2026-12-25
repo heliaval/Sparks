@@ -1,0 +1,71 @@
+@import "tailwindcss" source(".");
+@import "@fontsource-variable/inconsolata";
+
+@font-face {
+  font-family: "Satoshi";
+  src: url("./fonts/Satoshi-Variable.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: block;
+}
+
+/* Tokens from DESIGN.md. Change both together. The colors of the drawing are in src/render/look.ts. */
+:root {
+  color-scheme: dark;
+  --background: #000000;
+  --foreground: #ffffff;
+  --muted-foreground: #a3a3a3;
+  --ink: #0a0a0a;
+  --track: #dcdcdc;
+  --primary: #4332f8;
+  --rival: #8078ff;
+}
+
+/* Tailwind's own colors and radii are switched off, so only the tokens above can be used. */
+@theme inline {
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-ink: var(--ink);
+  --color-track: var(--track);
+  --color-primary: var(--primary);
+  --color-rival: var(--rival);
+
+  --font-sans: "Satoshi", sans-serif;
+  --font-mono: "Inconsolata Variable", monospace;
+
+  --radius-*: initial;
+  --radius-sm: 16px;
+  --radius-md: 20px;
+
+  --ease-arrive: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-synthesis: none;
+  }
+
+  .pointer-hidden * {
+    cursor: none !important;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--foreground);
+    outline-offset: 6px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      animation-delay: 0ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      transition-delay: 0ms !important;
+    }
+  }
+}

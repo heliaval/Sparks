@@ -1,0 +1,81 @@
+/* What moves with the picture. src/flow/session.ts sets these on the stage; here is what they are without it. */
+:root {
+  --raise: 0;
+  --left: 30;
+  --printed: 99;
+}
+
+/* The tab swells a little and rests, while it waits for somebody. */
+.breathes {
+  animation: breathe 2.6s ease-in-out infinite;
+}
+[data-raised] .breathes {
+  animation: none;
+}
+@keyframes breathe {
+  0%,
+  45%,
+  100% {
+    scale: 1;
+  }
+  22% {
+    scale: 1.022;
+  }
+}
+
+/* The ring around the raised hand. At 0 its round end would still show as a dot. */
+.hold {
+  stroke-dashoffset: calc(100 - 100 * var(--raise));
+  opacity: calc(100 * var(--raise));
+}
+
+/* The column of seconds, each 28 px high. */
+.seconds {
+  transform: translateY(calc(-28px * var(--left)));
+}
+
+/* Mask rise: every letter stands in a box of its own that hides what is outside. */
+.rise > span {
+  display: block;
+  overflow: hidden;
+  white-space: pre;
+}
+.rise > span > span {
+  display: block;
+  transform-origin: 0 100%;
+  animation:
+    rise 620ms cubic-bezier(0.165, 0.84, 0.44, 1) backwards,
+    leave 260ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+}
+@keyframes rise {
+  from {
+    transform: translateY(110%) rotate(9deg);
+  }
+}
+@keyframes leave {
+  to {
+    transform: translateY(-110%);
+  }
+}
+
+/* The strip comes out picture by picture: an edge of 14 px, then 147 px for each. */
+.printing {
+  clip-path: inset(0 0 max(0px, calc(100% - 14px - 147px * var(--printed))) 0);
+  transition: clip-path 320ms var(--ease-arrive);
+}
+
+/* Keeps the area that can be clicked at 44 px or more when the stage is scaled down. */
+@layer components {
+  .reach::before {
+    content: "";
+    position: absolute;
+    inset: min(0px, (100% - 44px / var(--scale, 1)) / 2) 0;
+  }
+}
+
+/* Without motion the words stay until the screen changes. */
+@media (prefers-reduced-motion: reduce) {
+  .rise > span > span {
+    animation: none;
+  }
+}
