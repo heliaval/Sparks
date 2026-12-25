@@ -146,12 +146,12 @@ describe('a fist near the camera, as large as a head, with the elbow on the desk
   const more: Line[] = [[118, -72, 118, -60, 34], [118, -40, 118, 30, 17], [122, 36, 122, 260, 56], [60, 100, 122, 100, 40]]
   const scene: Scene = { size: 2.1, neck: 300, x: 560 }
   const rest = { arm: HANGS, whole: true }
-  const show = (up: (k: number) => boolean, pictures: number) => {
+  const show = (up: (k: number) => boolean, pictures: number, also: (k: number) => Line[] = () => []) => {
     const players = new Players()
     const masks = emptyMasks()
     const seen = { full: null as number | null, others: 0 }
     for (let k = 0; k < pictures; k++) {
-      players.update(picture([rest, rest], scene, k, up(k) ? more : []), 1 / 30, 'all', masks)
+      players.update(picture([rest, rest], scene, k, [...(up(k) ? more : []), ...also(k)]), 1 / 30, 'all', masks)
       if (players.people.length > 1) seen.others++
       if (players.people.some(({ side, raise }) => side !== null || raise >= 1)) seen.full ??= k
     }
@@ -162,6 +162,13 @@ describe('a fist near the camera, as large as a head, with the elbow on the desk
     expect(others).toBe(0)
     expect(full).not.toBeNull()
     expect(full).toBeLessThan(30 + 1.6 * 30)
+  })
+  test('fills the ring beside a chair that is taken for a person every other picture', () => {
+    const chair: Line[] = [[-190, 70, -190, 300, 48]]
+    const { full } = show((k) => k >= 45, 105, (k) => (k % 2 ? [...chair, [-190, 120, -60, 120, 30]] : chair))
+    expect(full).not.toBeNull()
+    expect(full).toBeGreaterThan(45)
+    expect(full).toBeLessThan(45 + 1.6 * 30)
   })
   test('does nothing while it is down', () => expect(show(() => false, 90)).toEqual({ full: null, others: 0 }))
 })

@@ -33,6 +33,8 @@ const STOOD = 1.5
 /** In the home view: seconds a new head in somebody's shape right beside theirs counts as their raised hand, up to this share of their head. A hand near the camera is as large as a head. */
 const FIST = 1.2
 const HAND_FIRST = 3
+/** Others only count if they are nearer to it than this many times the way to its owner. A chair on the far side does not. */
+const AS_NEAR = 1.4
 /** Seconds such a hand may be lost and still be the same one. */
 const HAND_LOST = 0.4
 /** Seconds a cut-off hand may stay with its owner while it touches only the other player. */
@@ -401,13 +403,14 @@ export class Players {
         const head = track?.figure.head
         if (!track || !head || head.confidence === 0) return false
         const large = r * CELL >= head.r * 0.65
-        // With others around it may be one of them
-        if (large && (this.mode !== 'all' || r * CELL > head.r * FIST || this.tracks.some((other) => other && other !== track && other.proof <= 0))) return false
         const far = Math.abs(x * CELL - head.x)
+        // Somebody else who is as near, or out of sight just now, may be the one who shows up here
+        const other = () => this.tracks.some((one) => one && one !== track && one.proof <= 0 && Math.abs((one.hidden > 0 ? one.x * CELL : one.figure.head.x) - x * CELL) < far * AS_NEAR)
+        if (large && (this.mode !== 'all' || r * CELL > head.r * FIST || other())) return false
         if (!large && y * CELL < head.y - 0.8 * head.r) return far < 5 * head.r
         const [cx, cy] = [Math.round(head.x / CELL - 0.5), Math.round(head.y / CELL - 0.5)]
         // Somebody who went behind another person comes out there
-        const known = this.tracks.some((other) => other && other !== track && other.proof <= 0 && (other.hidden > 0 || Math.hypot(other.figure.head.x - x * CELL, other.figure.head.y - y * CELL) < 1.5 * r * CELL + 2 * CELL))
+        const known = this.tracks.some((other) => other && other !== track && other.proof <= 0 && ((other.hidden > 0 && Math.abs(other.x * CELL - x * CELL) < far * AS_NEAR) || Math.hypot(other.figure.head.x - x * CELL, other.figure.head.y - y * CELL) < 1.5 * r * CELL + 2 * CELL))
         const beside = !known && far < 3.5 * head.r && y * CELL < head.y + head.r && cx >= 0 && cx < W && cy >= 0 && cy < H && piece[cy * W + cx] === k
         if (!beside || !large) return beside
         // Their own head
