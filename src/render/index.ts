@@ -89,6 +89,8 @@ const NOTHING: Shape = { size: 1, head: null, hands: [] }
 const BOOTH = { y: 262, two: [412, 868] as PerSide<number>, one: 640, r: 110 }
 /** Milliseconds per picture for new figures. What does not fit waits for the next picture. */
 const BUDGET = 1.8
+/** Pictures of the screen somebody can be missing from the list and still be the same figure. */
+const GAP = 30
 /** How many pictures in a row a figure can wait: players, and people passing by. */
 const WAITS = { player: 1, passing: 3 }
 /** A head may move this far, in stage pixels, before the view goes after it. */
@@ -204,6 +206,8 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
   }
   const arts = new Map<string, Kept>()
   let turn = 0
+  /** Who was drawn on each side last, and when. */
+  const last: PerSide<{ who: string; turn: number }> = [{ who: 'mask', turn: -Infinity }, { who: 'mask', turn: -Infinity }]
 
   /** Brings the figures of this picture up to date and returns them in the same order. */
   function artsOf(all: readonly Seen[], size: CellSize): FigureArt[] {
@@ -252,10 +256,15 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
       return stretch === 1 ? { who: 'figure', shape: plain, time: NaN } : { who: 'figure', shape: figureShape(spreadFigure(body.figure, stretch)), time: NaN, plain }
     }
     const person = frame?.people.find((one) => one.side === side)
-    if (frame && person) return { who: String(person.id), shape: personShape(person), time: frame.time }
+    if (frame && person) {
+      last[side] = { who: String(person.id), turn }
+      return { who: last[side].who, shape: personShape(person), time: frame.time }
+    }
+    // Missing from the list for a moment they stay the same figure: a new one may have to wait for the next picture, and nobody would be there
+    const who = turn - last[side].turn < GAP ? last[side].who : 'mask'
     // The mask of the rules is narrower than what is seen
-    if (body) return { who: 'mask', shape: maskShape(frame && stretch !== 1 ? frame.masks[side] : body.mask), time: NaN }
-    return frame?.present[side] ? { who: 'mask', shape: maskShape(frame.masks[side]), time: frame.time } : null
+    if (body) return { who, shape: maskShape(frame && stretch !== 1 ? frame.masks[side] : body.mask), time: NaN }
+    return frame?.present[side] ? { who, shape: maskShape(frame.masks[side]), time: frame.time } : null
   }
 
   function glide(now: View, to: View, seconds: number): View {

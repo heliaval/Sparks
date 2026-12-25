@@ -18,6 +18,27 @@ test('a figure never blinks when its person is missing from the list for a momen
   for (const now of lit.slice(30)) expect(now / lit[30]!).toBeGreaterThan(0.85)
 })
 
+test('nor on a slow computer, where a new figure takes long and the next one has to wait', async () => {
+  const lit = await drawing.page.evaluate(() => {
+    const { tools } = window as unknown as Page
+    const { FigureArt } = tools
+    const update = FigureArt.prototype.update
+    const known = new WeakSet<object>()
+    FigureArt.prototype.update = function (...all) {
+      const from = performance.now()
+      update.apply(this, all)
+      if (known.has(this)) return
+      known.add(this)
+      let now = from
+      while (now - from < 6) now = performance.now()
+    }
+    const lit = tools.once('round', tools.PLAYERS(0), 60, (frame, k) => (k >= 40 && k < 46 ? { ...frame, people: [] } : frame))
+    FigureArt.prototype.update = update
+    return lit
+  })
+  for (const now of lit.slice(30)) expect(now / lit[30]!).toBeGreaterThan(0.85)
+})
+
 test('the booth works out one figure per picture, however people move', async () => {
   const updates = await drawing.page.evaluate(() => {
     const { tools } = window as unknown as Page
