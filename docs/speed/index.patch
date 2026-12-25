@@ -1,0 +1,13 @@
+--- a/src/render/index.ts
++++ b/src/render/index.ts
+@@ -172,8 +172,8 @@
+       const [one, { shape, time, view, face, passing }] = [kept[k]!, all[k]!]
+       const moved = Math.abs(one.view.x - view.x) + Math.abs(one.view.y - view.y) + Math.abs(one.view.scale - view.scale) * 600 > 0.5
+       if (one.time === time && one.face === face && !moved) continue
+-      // Somebody new has nothing to show yet and never waits.
+-      if (one.cost > 0 && spent > 0 && spent + one.cost > BUDGET && one.waited < (passing ? WAITS.passing : WAITS.player)) {
++      // Somebody new takes many times longer. In the booth, two at once would hold up the picture, so the second comes with the next one.
++      if ((one.cost > 0 ? spent > 0 && spent + one.cost > BUDGET : spent > 4) && one.waited < (passing ? WAITS.passing : WAITS.player)) {
+         one.waited++
+         continue
+       }

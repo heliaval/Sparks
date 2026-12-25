@@ -1,0 +1,31 @@
+--- a/src/render/tutorial.ts
++++ b/src/render/tutorial.ts
+@@ -296,16 +296,22 @@
+   front.fill(-1e9)
+   lum.fill(-1)
+   for (const [x1, y1, x2, y2, r1, r2, tone, z] of shapes) {
+-    const [vx, vy] = [x2 - x1, y2 - y1]
++    const vx = x2 - x1
++    const vy = y2 - y1
+     const long = vx * vx + vy * vy || 1
+     const r = Math.max(r1, r2)
+-    const [left, right] = [Math.max(0, Math.floor((Math.min(x1, x2) - r) / width)), Math.min(COLUMNS, Math.ceil((Math.max(x1, x2) + r) / width))]
+-    const [top, bottom] = [Math.max(0, Math.floor((Math.min(y1, y2) - r) / height)), Math.min(ROWS, Math.ceil((Math.max(y1, y2) + r) / height))]
++    const left = Math.max(0, Math.floor((Math.min(x1, x2) - r) / width))
++    const right = Math.min(COLUMNS, Math.ceil((Math.max(x1, x2) + r) / width))
++    const top = Math.max(0, Math.floor((Math.min(y1, y2) - r) / height))
++    const bottom = Math.min(ROWS, Math.ceil((Math.max(y1, y2) + r) / height))
++    // Plain numbers here: a pair made for every cell is half a megabyte of garbage per picture.
+     for (let j = top; j < bottom; j++)
+       for (let i = left; i < right; i++) {
+-        const [x, y] = [i * width + 2.5, j * height + 4]
+-        const u = clamp(((x - x1) * vx + (y - y1) * vy) / long)
+-        const [px, py] = [x - x1 - vx * u, y - y1 - vy * u]
++        const x = i * width + 2.5 - x1
++        const y = j * height + 4 - y1
++        const u = clamp((x * vx + y * vy) / long)
++        const px = x - vx * u
++        const py = y - vy * u
+         const radius = r1 + (r2 - r1) * u
+         const m = px * px + py * py
+         if (m >= radius * radius) continue

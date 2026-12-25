@@ -1,0 +1,78 @@
+--- a/src/render/figure.ts
++++ b/src/render/figure.ts
+@@ -115,6 +115,9 @@
+   if (y + r > bounds[3]!) bounds[3] = y + r
+ }
+ 
++/** The pieces of a figure laid out for the inner loop, and those that reach a row. */
++const piece = new Float64Array(32 * 12)
++const row = new Uint16Array(32)
+ const PAD = 24
+ const line = new Float32Array(260 + 2 * PAD)
+ /**
+@@ -328,21 +331,55 @@
+   }
+ 
+   private layPieces(pieces: readonly Piece[], view: View, box: Box): void {
+-    for (let j = box.top; j < box.bottom; j++)
++    const { cover, columns, size } = this
++    const count = pieces.length
++    // Further away than this from the edge of a piece nothing of it is left, and it changes no other piece either.
++    const far0 = 26 + 3 * count
++    for (let n = 0; n < count; n++) {
++      const [ax, ay, bx, by, ra, rb] = pieces[n]!
++      const o = n * 12
++      const r = Math.max(ra, rb) + far0
++      const [dx, dy] = [bx - ax, by - ay]
++      piece[o] = ax
++      piece[o + 1] = ay
++      piece[o + 2] = dx
++      piece[o + 3] = dy
++      piece[o + 4] = dx * dx + dy * dy || 1
++      piece[o + 5] = ra
++      piece[o + 6] = rb - ra
++      piece[o + 7] = Math.min(ax, bx) - r
++      piece[o + 8] = Math.max(ax, bx) + r
++      piece[o + 9] = Math.min(ay, by) - r
++      piece[o + 10] = Math.max(ay, by) + r
++    }
++    for (let j = box.top; j < box.bottom; j++) {
++      const py = ((j + 0.5) * size.height - view.y) / view.scale
++      let near = 0
++      for (let n = 0; n < count; n++) if (py > piece[n * 12 + 9]! && py < piece[n * 12 + 10]!) row[near++] = n * 12
++      if (!near) continue
+       for (let i = box.left; i < box.right; i++) {
+-        const px = ((i + 0.5) * this.size.width - view.x) / view.scale
+-        const py = ((j + 0.5) * this.size.height - view.y) / view.scale
++        const px = ((i + 0.5) * size.width - view.x) / view.scale
+         let far = 1e9
+-        for (const [ax, ay, bx, by, ra, rb] of pieces) {
+-          const [dx, dy] = [bx - ax, by - ay]
+-          const t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1))
+-          const d = Math.hypot(px - ax - dx * t, py - ay - dy * t) - ra - (rb - ra) * t
++        for (let n = 0; n < near; n++) {
++          const o = row[n]!
++          if (px <= piece[o + 7]! || px >= piece[o + 8]!) continue
++          const x = px - piece[o]!
++          const y = py - piece[o + 1]!
++          const dx = piece[o + 2]!
++          const dy = piece[o + 3]!
++          let t = (x * dx + y * dy) / piece[o + 4]!
++          t = t < 0 ? 0 : t > 1 ? 1 : t
++          const ex = x - dx * t
++          const ey = y - dy * t
++          const d = Math.sqrt(ex * ex + ey * ey) - piece[o + 5]! - piece[o + 6]! * t
+           // Where two pieces meet the corner is filled a little.
+-          const h = Math.max(12 - Math.abs(far - d), 0) / 12
+-          far = Math.min(far, d) - h * h * 3
++          const apart = far > d ? far - d : d - far
++          if (d < far) far = d
++          if (apart < 12) far -= ((12 - apart) / 12) ** 2 * 3
+         }
+-        this.cover[j * this.columns + i] = clamp(0.5 - far / 22)
++        cover[j * columns + i] = far > 11 ? 0 : clamp(0.5 - far / 22)
+       }
++    }
+   }
+ 
+   /** Averages every cell with its neighbors, across and then down. */

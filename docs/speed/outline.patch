@@ -1,0 +1,172 @@
+--- a/src/core/outline.ts
++++ b/src/core/outline.ts
+@@ -22,19 +22,25 @@
+ 
+ type Grid = Float32Array<ArrayBuffer>
+ const grid = (): Grid => new Float32Array(N)
++const WHOLE = { left: 0, top: 0, right: W, bottom: H }
++const NONE = { left: W, top: H, right: 0, bottom: 0 }
+ const across = grid()
+ const toOther = grid()
+ 
++/** Columns and rows, the ends not included. */
++interface Box { left: number; top: number; right: number; bottom: number }
++
+ /** Evens out over the cell itself and its neighbours. */
+-function soften(from: Grid, to: Grid): Grid {
+-  for (let y = 0; y < H; y++) {
++function soften(from: Grid, to: Grid, { left, top, right, bottom }: Box): Grid {
++  for (let y = Math.max(0, top - 1); y < Math.min(H, bottom + 1); y++) {
+     const row = y * W
+-    for (let x = 0; x < W; x++) across[row + x] = (from[row + Math.max(0, x - 1)]! + from[row + x]! + from[row + Math.min(W - 1, x + 1)]!) / 3
++    for (let x = left; x < right; x++) across[row + x] = (from[row + (x > 0 ? x - 1 : 0)]! + from[row + x]! + from[row + (x < W - 1 ? x + 1 : x)]!) / 3
+   }
+-  for (let y = 0; y < H; y++) {
+-    const up = Math.max(0, y - 1) * W
+-    const down = Math.min(H - 1, y + 1) * W
+-    for (let x = 0; x < W; x++) to[y * W + x] = (across[up + x]! + across[y * W + x]! + across[down + x]!) / 3
++  for (let y = top; y < bottom; y++) {
++    const row = y * W
++    const up = y > 0 ? row - W : row
++    const down = y < H - 1 ? row + W : row
++    for (let x = left; x < right; x++) to[row + x] = (across[up + x]! + across[row + x]! + across[down + x]!) / 3
+   }
+   return to
+ }
+@@ -42,34 +48,40 @@
+ /** Steps to a neighbour beside and across a corner that give the straightest distances. */
+ const SIDE = 0.955 * CELL
+ const CORNER = 1.369 * CELL
+-/** For every cell that is inside or outside: how far the nearest cell of the other kind is, added to `to` with a sign. */
+-function measure(mask: Mask, inside: boolean, to: Grid): void {
++/** Cells around a body in which distances are below `FAR`, and one more for each softening. */
++const AROUND = Math.ceil(FAR / SIDE) + 3
++/** For every cell of the box that is inside or outside: how far the nearest cell of the other kind is, written to `to` with a sign. */
++function measure(mask: Mask, inside: boolean, to: Grid, { left, top, right, bottom }: Box): void {
+   const d = toOther
+-  for (let i = 0; i < N; i++) d[i] = mask[i]! >= 128 === inside ? FAR : 0
+-  for (let y = 0; y < H; y++) {
+-    for (let x = 0; x < W; x++) {
++  for (let y = top; y < bottom; y++) for (let i = y * W + left; i < y * W + right; i++) d[i] = mask[i]! >= 128 === inside ? FAR : 0
++  for (let y = top; y < bottom; y++) {
++    for (let x = left; x < right; x++) {
+       const i = y * W + x
+       let least = d[i]!
+       if (!least) continue
+-      if (x) least = Math.min(least, d[i - 1]! + SIDE)
+-      if (y) {
+-        least = Math.min(least, d[i - W]! + SIDE)
+-        if (x) least = Math.min(least, d[i - W - 1]! + CORNER)
+-        if (x < W - 1) least = Math.min(least, d[i - W + 1]! + CORNER)
++      let other = x > left ? d[i - 1]! + SIDE : FAR
++      if (other < least) least = other
++      if (y > top) {
++        other = d[i - W]! + SIDE
++        if (other < least) least = other
++        if (x > left && (other = d[i - W - 1]! + CORNER) < least) least = other
++        if (x < right - 1 && (other = d[i - W + 1]! + CORNER) < least) least = other
+       }
+       d[i] = least
+     }
+   }
+-  for (let y = H - 1; y >= 0; y--) {
+-    for (let x = W - 1; x >= 0; x--) {
++  for (let y = bottom - 1; y >= top; y--) {
++    for (let x = right - 1; x >= left; x--) {
+       const i = y * W + x
+       let least = d[i]!
+       if (!least) continue
+-      if (x < W - 1) least = Math.min(least, d[i + 1]! + SIDE)
+-      if (y < H - 1) {
+-        least = Math.min(least, d[i + W]! + SIDE)
+-        if (x < W - 1) least = Math.min(least, d[i + W + 1]! + CORNER)
+-        if (x) least = Math.min(least, d[i + W - 1]! + CORNER)
++      let other = x < right - 1 ? d[i + 1]! + SIDE : FAR
++      if (other < least) least = other
++      if (y < bottom - 1) {
++        other = d[i + W]! + SIDE
++        if (other < least) least = other
++        if (x < right - 1 && (other = d[i + W + 1]! + CORNER) < least) least = other
++        if (x > left && (other = d[i + W - 1]! + CORNER) < least) least = other
+       }
+       d[i] = least
+       to[i] = inside ? CELL / 2 - least : least - CELL / 2
+@@ -119,9 +131,12 @@
+   /** Takes a new picture, `seconds` after the last one. `head` is the top of the head when the camera part found it. */
+   set(mask: Mask, seconds: number, head: Point | null = null): void {
+     if (!(seconds > 0)) return
+-    measure(mask, true, this.raw)
+-    measure(mask, false, this.raw)
+-    const next = soften(soften(this.raw, this.half), this.spare)
++    // Further out every distance is the same and stays the same, so after the first picture only the surroundings of the body are worked out.
++    const body = this.find(mask)
++    const box = this.fresh ? WHOLE : this.box
++    measure(mask, false, this.raw, box)
++    measure(mask, true, this.raw, body)
++    const next = soften(soften(this.raw, this.half, box), this.spare, box)
+     if (this.fresh) {
+       // A new outline is not a movement
+       this.fresh = false
+@@ -135,7 +150,7 @@
+     const toSlow = 1 - Math.exp(-seconds / TUNE.calmFor)
+     const toRest = 1 - Math.exp(-seconds / REST)
+     const toChange = 1 - 0.3 ** (seconds * 30)
+-    for (let i = 0; i < N; i++) {
++    for (let y = box.top; y < box.bottom; y++) for (let i = y * W + box.left; i < y * W + box.right; i++) {
+       const value = next[i]!
+       rest[i]! += (value - rest[i]!) * toRest
+       change[i]! += ((value - shape[i]!) / seconds - change[i]!) * toChange
+@@ -150,6 +165,33 @@
+     this.findHead(head, seconds)
+   }
+ 
++  /** Everywhere this body has been since it came, with its surroundings. */
++  private box: Box = { ...NONE }
++  /** The cells the body is in now, and one around it. Lets `box` grow to hold them. */
++  private find(mask: Mask): Box {
++    const now = { ...NONE }
++    for (let y = 0; y < H; y++) {
++      const row = y * W
++      let from = 0
++      while (from < W && mask[row + from]! < 128) from++
++      if (from === W) continue
++      let to = W
++      while (mask[row + to - 1]! < 128) to--
++      now.left = Math.min(now.left, Math.max(0, from - 1))
++      now.right = Math.max(now.right, Math.min(W, to + 1))
++      now.top = Math.min(now.top, Math.max(0, y - 1))
++      now.bottom = Math.min(H, y + 2)
++    }
++    if (now.right) {
++      const { box } = this
++      box.left = Math.min(box.left, Math.max(0, now.left - AROUND))
++      box.right = Math.max(box.right, Math.min(W, now.right + AROUND))
++      box.top = Math.min(box.top, Math.max(0, now.top - AROUND))
++      box.bottom = Math.max(box.bottom, Math.min(H, now.bottom + AROUND))
++    }
++    return now
++  }
++
+   /** Call when no new picture came. */
+   wait(seconds: number): void {
+     this.age += seconds
+@@ -168,6 +210,7 @@
+     this.top = this.trusted = this.front = null
+     for (const distances of [this.shape, this.slow, this.rest]) distances.fill(FAR)
+     this.change.fill(0)
++    this.box = { ...NONE }
+   }
+ 
+   /** The part of the edge that moves outward fast is the front of the hand. */
+@@ -177,8 +220,9 @@
+     let ahead = 0
+     let sumX = 0
+     let sumY = 0
+-    for (let y = 1; y < H - 1; y++) {
+-      for (let cell = y * W + 1; cell < y * W + W - 1; cell++) {
++    const { left, top, right, bottom } = this.box
++    for (let y = Math.max(1, top); y < Math.min(H - 1, bottom); y++) {
++      for (let cell = y * W + Math.max(1, left); cell < y * W + Math.min(W - 1, right); cell++) {
+         if (Math.abs(shape[cell]!) < CELL && Math.abs(change[cell]!) > TUNE.fast) {
+           count++
+           if (change[cell]! > 0) continue
