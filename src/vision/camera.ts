@@ -132,7 +132,7 @@ export function createCameraSource(): CameraSource {
       return
     }
     if (message.type === 'why') {
-      if (started && message.lines) why?.show(message.lines)
+      if (started && message.lines) why?.show(message.lines, { method, took })
       else why?.remove()
       return
     }
@@ -287,6 +287,7 @@ export function createCameraSource(): CameraSource {
     for (const track of stream.getTracks()) track.onended = () => fail('unplugged')
     quiet = 0
     fresh = true
+    why?.opened(stream.getVideoTracks()[0]!)
     video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream })
     open = now
     if (Processor) void follow(video, stream.getVideoTracks()[0]!, Processor)
