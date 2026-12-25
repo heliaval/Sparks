@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sparks sounds</title>
+<link rel="icon" href="data:,">
+<style>
+* { box-sizing: border-box; margin: 0; }
+html { background: #000; color: #fff; color-scheme: dark; font: 500 18px/1.4 Satoshi, sans-serif; font-synthesis: none; }
+body { max-width: 1040px; margin: 0 auto; padding: 40px 24px 120px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; }
+h1 { font-size: 40px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; margin-right: auto; }
+h2 { font-size: 18px; font-weight: 500; color: #bdbdbd; margin-bottom: 12px; }
+button { font: inherit; color: #fff; background: #1a1a1a; border: 0; border-radius: 12px; min-height: 48px; padding: 0 20px; cursor: pointer; white-space: nowrap; }
+button:hover { background: #2b2b2b; }
+button:active { background: #fff; color: #000; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#stop { background: #fff; color: #000; min-width: 96px; }
+#stop:hover { background: #d9d9d9; }
+label.volume { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+input[type=range] { width: 180px; height: 48px; accent-color: #5b4cff; cursor: pointer; }
+#scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 40px 0 56px; }
+#scenes button { position: relative; overflow: hidden; min-height: 96px; border-radius: 20px; white-space: normal; text-align: left; }
+#scenes span { position: relative; z-index: 1; }
+#scenes i { position: absolute; inset: 0; background: #4332f8; transform: scaleX(var(--done, 0)); transform-origin: left; }
+#scenes button:active, #scenes [aria-current] { background: #2b2b2b; color: #fff; }
+fieldset { border: 0; padding: 0; display: flex; gap: 4px; margin-bottom: 40px; background: #1a1a1a; border-radius: 12px; width: fit-content; max-width: 100%; }
+fieldset label { position: relative; display: grid; place-items: center; min-height: 48px; padding: 0 20px; border-radius: 12px; cursor: pointer; }
+fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+fieldset label:has(:checked) { background: #fff; color: #000; }
+fieldset label + label:has(:checked) { background: #4332f8; color: #fff; }
+fieldset label:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
+section { margin-bottom: 40px; }
+.sounds { display: flex; flex-wrap: wrap; gap: 8px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 560px) { header h1 { width: 100%; } input[type=range] { width: 110px; } fieldset label { padding: 0 14px; } }
+</style>
+<header>
+  <h1>sparks. sounds</h1>
+  <label class="volume">Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
+  <button id="stop">Stop</button>
+</header>
+<main>
+  <div id="scenes"></div>
+  <fieldset>
+    <legend class="hidden">Player</legend>
+    <label><input type="radio" name="side" value="0" checked>White, left</label>
+    <label><input type="radio" name="side" value="1">Blue, right</label>
+  </fieldset>
+  <div id="effects"></div>
+</main>
+<script>/*SCRIPT*/</script>
+</html>

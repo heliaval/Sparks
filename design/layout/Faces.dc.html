@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Expressions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@600&display=swap">
+<style>
+@keyframes breathe { 0%, 45%, 100% { transform: translateX(-50%) scale(1) } 22% { transform: translateX(-50%) scale(1.022) } }
+@media (prefers-reduced-motion: reduce) { a { animation: none !important } }
+@font-face{font-family:Satoshi;src:url(/_blob/72647410a561d9aa88c3ba74ebe4f064) format("woff2");font-weight:300 900}
+body{margin:0;background:#000000}a:focus-visible{outline:3px solid #ffffff;outline-offset:6px}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #000000; color: #ffffff; font-family: Satoshi, sans-serif">
+<pre role="img" aria-label="smile" style="position: absolute; left: 50px; top: 48px; margin: 0; font: 600 10px/8px Inconsolata, monospace; color: #ffffff">                             /------------\
+                          /--MMMMMMM888800O--\
+                        /-MMMBBBBMMMMM888800OU-\
+                       /MMMBBBBBBBBBMMMM88000OOU\
+                     /-MMBBBBBBBBBBBBMMMM8800OOUU\
+                     |MMBBBBBBBBBBBBBBMMM88800OOUZ\
+                    /MMBBBBBBBBBBBBBBBMMM88800OOUUZ\
+                   /8MMBBBBBBBBBBBBBBMMMM88800OOUUZI\
+                   |8MMBBBBBBBBBBBBBBMMMM88000OOUUZZ|
+                   |88MMMMMMMMBMMMMMMM888800OOOUUZZI|
+                   |0888MMMM  MMMMMMM88880 0OOUUZZII|
+                   \0088MMM    MMMMMM8888    OUUZZII/
+                    |0888   MM   MMMM88   0O  UUZZI|
+                    |0088  MMMMM MMMM88 000OO UUZII/
+                    \O088MMMMMMMMMMMMM88800OOUUZZI|
+                     |088MMMBBBBBBMMMM88800OOUUZZI|
+                     \088MMBBBBBBBBBMMM88800OOUZZI/
+                      |8MMBBBBBBBBBBMMM88 00OOUZZ|
+                      |8MMMBBB  BBBBMMM8  00OUUZI|
+                      |08MMMBBB    MM    00OOUZZI|
+                      \088MMMMMMM      800OOUUZII/
+                       |0008888888888000OOOUUZII|
+                       \O00088888888000OOOUUZZII/
+                        |O0088888880000OOUUZZII/
+                        \OO00000000000OOUUUZZI|
+                         |O0000000000OOOUUZZII|
+                         |O00080000000OOUUZZZI|
+                         |ii*******iiirr~~-.'`|
+                         |**1111111***iir~~-.'|
+                        /**111II11111**iirr~--.\
+                       /*1111IIII11111**iirr~~--\
+                    /.-*11111III111111***iiirr~~~..\
+                /..-**1111111111111111****iiiirrr~~~..\
+       /.....---***11111111II1II1111111****iiiirrrrrr~r.........\
+    /--11111111111111IIIIIIIIIIII1111111*****iiiiirrrrrriiiiiiiir..\
+ /--1IIIIIIIIIIIIIIIIIIIIIIIIIIIIII111111*****iiiiiiiiiiiii***iiiirr.\
+/1IIIIZZIIIIIIIIIIIIIIIIIIIIIIIIIIII111111*****iiiiiiiiiiii*****iiirr~.\</pre>
+<pre role="img" aria-label="laugh" style="position: absolute; left: 460px; top: 48px; margin: 0; font: 600 10px/8px Inconsolata, monospace; color: #8078ff">                             /------------\
+                          /--%55$$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;--\
+                        /-%%55$$$&amp;&amp;&amp;&amp;&amp;&amp;###&amp;&amp;&amp;&amp;-\
+                       /?%%55$$$&amp;&amp;&amp;&amp;#########&amp;&amp;&amp;\
+                     /-??%55$$$&amp;&amp;&amp;#############&amp;&amp;\
+                     |??%%55$$$&amp;&amp;&amp;##############&amp;&amp;\
+                    /7??%%55$$$&amp;&amp;&amp;##############&amp;&amp;$\
+                   /77??%%55$$$&amp;&amp;&amp;##############&amp;&amp;$$\
+                   |77??%%55$$$&amp;&amp;&amp;&amp;#############&amp;&amp;&amp;$|
+                   |777??%%%55$$$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;#&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;$$|
+                   |&lt;77???  555$$$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;   &amp;&amp;$$55|
+                   \&lt;&lt;77??%    $$$$&amp;&amp;&amp;&amp;&amp;&amp;    &amp;&amp;$$$5%/
+                    |&lt;77??%%%5  $$$&amp;&amp;&amp;&amp;   &amp;&amp;&amp;&amp;&amp;$$$5|
+                    |&lt;77??%    $$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;    &amp;&amp;$$55/
+                    \&lt;&lt;77?  %55$$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;  &amp;$$5|
+                     |&lt;77??%555$$$&amp;&amp;&amp;&amp;######&amp;&amp;&amp;$$5|
+                     \&lt;77?%%55$$&amp;&amp;&amp;&amp;#########&amp;&amp;$$5/
+                      |77?%%55$$&amp;&amp;&amp;##########&amp;&amp;&amp;$|
+                      |77??%55            ##&amp;&amp;&amp;$$|
+                      |&lt;7??%%5           ##&amp;&amp;&amp;$$5|
+                      \&lt;77??%%55        &amp;&amp;&amp;&amp;&amp;$$55/
+                       |&lt;77??%%%55    $$$$$$$55%|
+                       \&lt;&lt;77??%%%555$$$$$$$$555%/
+                        |&lt;&lt;7???%%555$$$$$$$555%/
+                        \&lt;&lt;77???%%55555555555%|
+                         |&lt;777??%%%5555555555%|
+                         |&lt;77???%%5555555$555%|
+                         |''.-~~::^^++++++++^:|
+                         |'.-~::^^+++=======+^|
+                        /.--~::^^++====&lt;&lt;&lt;===++\
+                       /--~::^^^++====&lt;&lt;&lt;&lt;====++\
+                    /..~~:::^^^+++======&lt;&lt;&lt;=====+-.\
+                /...~~~:::^^^^++++================++-.\
+       /........:~~:::::^^^^+++++=======&lt;&lt;&lt;&lt;&lt;========++----.....\
+    /..:^^^^^^^^::::::^^^^^+++++=======&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;==============--\
+ /..::^^^+++^^^^^^^^^^^^^++++++======&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;=-\
+/-~::^^^+++++^^^^^^^^^^^^++++=======&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;77&lt;&lt;&lt;&lt;-\</pre>
+<pre role="img" aria-label="surprise" style="position: absolute; left: 870px; top: 48px; margin: 0; font: 600 10px/8px Inconsolata, monospace; color: #ffffff">                             /------------\
+                          /--MMMMMMM888800O--\
+                        /-MMMBBBBMMMMM888800OU-\
+                       /MMMBBBBBBBBBMMMM88000OOU\
+                     /-MMBBBBBBBBBBBBMMMM8800OOUU\
+                     |MMBBBBBBBBBBBBBBMMM88800OOUZ\
+                    /MMBBBBBBBBBBBBBBBMMM88800OOUUZ\
+                   /8MMBBBBBBBBBBBBBBMMMM88800OOUUZI\
+                   |8MMBBBBBBBBBBBBBBMMMM88000OOUUZZ|
+                   |88MMMMMMMMBMMMMMMM888800OOOUUZZI|
+                   |0888MMMMMMMMMMMMM8888000OOUUZZII|
+                   \0088MMM    MMMMMM8888    OUUZZII/
+                    |0888MM    MMMMMM888     OUUZZI|
+                    |0088MM    MMMMMM8880    UUUZII/
+                    \O088MMMMMMMMMMMMM88800OOUUZZI|
+                     |088MMMBBBBBBMMMM88800OOUUZZI|
+                     \088MMBBBBBBBBBMMM88800OOUZZI/
+                      |8MMBBBBBBBBBBMMM88800OOUZZ|
+                      |8MMMBBBBBBB    M88000OUUZI|
+                      |08MMMBBBBBM    88800OOUZZI|
+                      \088MMMMMMMMM M88800OOUUZII/
+                       |0008888888888000OOOUUZII|
+                       \O00088888888000OOOUUZZII/
+                        |O0088888880000OOUUZZII/
+                        \OO00000000000OOUUUZZI|
+                         |O0000000000OOOUUZZII|
+                         |O00080000000OOUUZZZI|
+                         |ii*******iiirr~~-.'`|
+                         |**1111111***iir~~-.'|
+                        /**111II11111**iirr~--.\
+                       /*1111IIII11111**iirr~~--\
+                    /.-*11111III111111***iiirr~~~..\
+                /..-**1111111111111111****iiiirrr~~~..\
+       /.....---***11111111II1II1111111****iiiirrrrrr~r.........\
+    /--11111111111111IIIIIIIIIIII1111111*****iiiiirrrrrriiiiiiiir..\
+ /--1IIIIIIIIIIIIIIIIIIIIIIIIIIIIII111111*****iiiiiiiiiiiii***iiiirr.\
+/1IIIIZZIIIIIIIIIIIIIIIIIIIIIIIIIIII111111*****iiiiiiiiiiii*****iiirr~.\</pre>
+<pre role="img" aria-label="wink" style="position: absolute; left: 255px; top: 408px; margin: 0; font: 600 10px/8px Inconsolata, monospace; color: #8078ff">                             /------------\
+                          /--%55$$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;--\
+                        /-%%55$$$&amp;&amp;&amp;&amp;&amp;&amp;###&amp;&amp;&amp;&amp;-\
+                       /?%%55$$$&amp;&amp;&amp;&amp;#########&amp;&amp;&amp;\
+                     /-??%55$$$&amp;&amp;&amp;#############&amp;&amp;\
+                     |??%%55$$$&amp;&amp;&amp;##############&amp;&amp;\
+                    /7??%%55$$$&amp;&amp;&amp;##############&amp;&amp;$\
+                   /77??%%55$$$&amp;&amp;&amp;##############&amp;&amp;$$\
+                   |77??%%55$$$&amp;&amp;&amp;&amp;#############&amp;&amp;&amp;$|
+                   |777??%%%55$$$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;#&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;$$|
+                   |&lt;77???%%  5$$$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;$$55|
+                   \&lt;&lt;77??%    $$$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;$$$5%/
+                    |&lt;77?   %5   $$&amp;&amp;&amp;&amp;       &amp;$$$5|
+                    |&lt;77?  %%55$ $&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;$$55/
+                    \&lt;&lt;77??%%55$$$&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;&amp;$$5|
+                     |&lt;77??%555$$$&amp;&amp;&amp;&amp;######&amp;&amp;&amp;$$5|
+                     \&lt;77?%%55$$&amp;&amp;&amp;&amp;#########&amp;&amp;$$5/
+                      |77?%%55$$&amp;&amp;&amp;###### ###&amp;&amp;&amp;$|
+                      |77??%55  $&amp;&amp;&amp;####  ##&amp;&amp;&amp;$$|
+                      |&lt;7??%%55    &amp;&amp;    ##&amp;&amp;&amp;$$5|
+                      \&lt;77??%%55$      &amp;&amp;&amp;&amp;&amp;&amp;$$55/
+                       |&lt;77??%%%555$$$$$$$$$$55%|
+                       \&lt;&lt;77??%%%555$$$$$$$$555%/
+                        |&lt;&lt;7???%%555$$$$$$$555%/
+                        \&lt;&lt;77???%%55555555555%|
+                         |&lt;777??%%%5555555555%|
+                         |&lt;77???%%5555555$555%|
+                         |''.-~~::^^++++++++^:|
+                         |'.-~::^^+++=======+^|
+                        /.--~::^^++====&lt;&lt;&lt;===++\
+                       /--~::^^^++====&lt;&lt;&lt;&lt;====++\
+                    /..~~:::^^^+++======&lt;&lt;&lt;=====+-.\
+                /...~~~:::^^^^++++================++-.\
+       /........:~~:::::^^^^+++++=======&lt;&lt;&lt;&lt;&lt;========++----.....\
+    /..:^^^^^^^^::::::^^^^^+++++=======&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;==============--\
+ /..::^^^+++^^^^^^^^^^^^^++++++======&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;=-\
+/-~::^^^+++++^^^^^^^^^^^^++++=======&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;77&lt;&lt;&lt;&lt;-\</pre>
+<pre role="img" aria-label="straight" style="position: absolute; left: 665px; top: 408px; margin: 0; font: 600 10px/8px Inconsolata, monospace; color: #ffffff">                             /------------\
+                          /--MMMMMMM888800O--\
+                        /-MMMBBBBMMMMM888800OU-\
+                       /MMMBBBBBBBBBMMMM88000OOU\
+                     /-MMBBBBBBBBBBBBMMMM8800OOUU\
+                     |MMBBBBBBBBBBBBBBMMM88800OOUZ\
+                    /MMBBBBBBBBBBBBBBBMMM88800OOUUZ\
+                   /8MMBBBBBBBBBBBBBBMMMM88800OOUUZI\
+                   |8MMBBBBBBBBBBBBBBMMMM88000OOUUZZ|
+                   |88MMMMMMMMBMMMMMMM888800OOOUUZZI|
+                   |0888MMMMMMMMMMMMM8888000OOUUZZII|
+                   \0088MMMM  MMMMMMM8888   OOUUZZII/
+                    |0888MM    MMMMMM8888   OOUUZZI|
+                    |0088MMM  MMMMMMM8880   OUUUZII/
+                    \O088MMMMMMMMMMMMM88800OOUUZZI|
+                     |088MMMBBBBBBMMMM88800OOUUZZI|
+                     \088MMBBBBBBBBBMMM88800OOUZZI/
+                      |8MMBBBBBBBBBBMMM88800OOUZZ|
+                      |8MMMBBBBB BBBMMM 8000OUUZI|
+                      |08MMMBBBB        800OOUZZI|
+                      \088MMMMMMMMMMM88800OOUUZII/
+                       |0008888888888000OOOUUZII|
+                       \O00088888888000OOOUUZZII/
+                        |O0088888880000OOUUZZII/
+                        \OO00000000000OOUUUZZI|
+                         |O0000000000OOOUUZZII|
+                         |O00080000000OOUUZZZI|
+                         |ii*******iiirr~~-.'`|
+                         |**1111111***iir~~-.'|
+                        /**111II11111**iirr~--.\
+                       /*1111IIII11111**iirr~~--\
+                    /.-*11111III111111***iiirr~~~..\
+                /..-**1111111111111111****iiiirrr~~~..\
+       /.....---***11111111II1II1111111****iiiirrrrrr~r.........\
+    /--11111111111111IIIIIIIIIIII1111111*****iiiiirrrrrriiiiiiiir..\
+ /--1IIIIIIIIIIIIIIIIIIIIIIIIIIIIII111111*****iiiiiiiiiiiii***iiiirr.\
+/1IIIIZZIIIIIIIIIIIIIIIIIIIIIIIIIIII111111*****iiiiiiiiiiii*****iiirr~.\</pre>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-24T09:46:51.375Z"
+ },
+ "title": "sparks. layout",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "1 Home",
+   "is_interactive": true
+  },
+  "Joining.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "2 Joining",
+   "is_interactive": true
+  },
+  "Game.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "3 Game",
+   "is_interactive": true
+  },
+  "Last.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "4 Last seconds",
+   "is_interactive": true
+  },
+  "Posing.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "5 Posing",
+   "is_interactive": true
+  },
+  "Strip.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "6 Strip",
+   "is_interactive": true
+  },
+  "Phone.dc.html": {
+   "x": 8160,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "7 On a phone",
+   "is_interactive": true
+  },
+  "Empty.dc.html": {
+   "x": 0,
+   "y": 1180,
+   "w": 1280,
+   "h": 720,
+   "title": "Nobody there",
+   "is_interactive": true
+  },
+  "Approach.dc.html": {
+   "x": 1360,
+   "y": 1180,
+   "w": 1280,
+   "h": 720,
+   "title": "Someone walks up",
+   "is_interactive": true
+  },
+  "HomeIdle.dc.html": {
+   "x": 2720,
+   "y": 1180,
+   "w": 1280,
+   "h": 720,
+   "title": "First two in frame",
+   "is_interactive": true
+  },
+  "HomeBack.dc.html": {
+   "x": 4080,
+   "y": 1180,
+   "w": 1280,
+   "h": 720,
+   "title": "Someone at the back raises a hand",
+   "is_interactive": true
+  },
+  "Round1.dc.html": {
+   "x": 0,
+   "y": 2380,
+   "w": 1280,
+   "h": 720,
+   "title": "Round 1",
+   "is_interactive": true
+  },
+  "Round2.dc.html": {
+   "x": 1360,
+   "y": 2380,
+   "w": 1280,
+   "h": 720,
+   "title": "Round 2",
+   "is_interactive": true
+  },
+  "Round3.dc.html": {
+   "x": 2720,
+   "y": 2380,
+   "w": 1280,
+   "h": 720,
+   "title": "Round 3",
+   "is_interactive": true
+  },
+  "GameFlip.dc.html": {
+   "x": 4080,
+   "y": 2380,
+   "w": 1280,
+   "h": 720,
+   "title": "Game, paper scoreboard",
+   "is_interactive": true
+  },
+  "Faces.dc.html": {
+   "x": 5440,
+   "y": 1180,
+   "w": 1280,
+   "h": 720,
+   "title": "Expressions"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Joining.dc.html",
+  "Game.dc.html",
+  "Last.dc.html",
+  "Posing.dc.html",
+  "Strip.dc.html",
+  "Phone.dc.html",
+  "Empty.dc.html",
+  "Approach.dc.html",
+  "HomeIdle.dc.html",
+  "HomeBack.dc.html",
+  "Round1.dc.html",
+  "Round2.dc.html",
+  "Round3.dc.html",
+  "GameFlip.dc.html",
+  "Faces.dc.html"
+ ],
+ "notes": {
+  "r1": {
+   "x": 0,
+   "y": -260,
+   "text": "The flow",
+   "kind": "title1",
+   "maxW": 8000
+  },
+  "r2": {
+   "x": 0,
+   "y": 930,
+   "text": "Home, before a game",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "n1": {
+   "x": 0,
+   "y": 760,
+   "w": 460,
+   "text": "People on the left are white, on the right blue, as they would be in the game. Brightest is selected, then next in line, then everyone else.",
+   "fill": "gray"
+  },
+  "n2": {
+   "x": 1360,
+   "y": 760,
+   "w": 460,
+   "text": "The empty place shows what to do. The computer joins when the count ends.",
+   "fill": "gray"
+  },
+  "n3": {
+   "x": 2720,
+   "y": 760,
+   "w": 460,
+   "text": "Scores sit on their own side and roll forward, further for more points. The bars show rounds won. The tab is a small nameplate with the timer. 4 is an ember being held.",
+   "fill": "gray"
+  },
+  "n4": {
+   "x": 4080,
+   "y": 760,
+   "w": 460,
+   "text": "The bomb is the biggest thing on screen. The leader wears the crown.",
+   "fill": "gray"
+  },
+  "n5": {
+   "x": 5440,
+   "y": 760,
+   "w": 460,
+   "text": "The view moves in, and the figures get a face for the first time, copied from the real expression.",
+   "fill": "gray"
+  },
+  "n6": {
+   "x": 6800,
+   "y": 760,
+   "w": 460,
+   "text": "Confetti bursts once when the strip appears, behind everything, so the code stays easy to scan. Best scores today. The two who just played read \"You\", each in their own color. The best three also show at the top right of Home, and both lists stay hidden until the first game of the day.",
+   "fill": "gray"
+  },
+  "r4": {
+   "x": 0,
+   "y": 2130,
+   "text": "Best of three: each round shows what is new",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "n13": {
+   "x": 0,
+   "y": 3140,
+   "w": 460,
+   "text": "Each round opens like this. The demo figure crouches, leaps and smashes the spark. It moves on springs like a tracked person: hands lead, shoulders and head follow. A raised hand skips it.",
+   "fill": "gray"
+  },
+  "n14": {
+   "x": 1360,
+   "y": 3140,
+   "w": 460,
+   "text": "Round 2 adds the crown. Hit the leader and it is yours.",
+   "fill": "gray"
+  },
+  "n15": {
+   "x": 2720,
+   "y": 3140,
+   "w": 460,
+   "text": "Round 3 is only played at one all. The bomb pays the side it is not over.",
+   "fill": "gray"
+  },
+  "r3": {
+   "x": 4080,
+   "y": 2130,
+   "text": "Another score animation",
+   "kind": "title1",
+   "maxW": 1280
+  },
+  "n11": {
+   "x": 4080,
+   "y": 3140,
+   "w": 460,
+   "text": "The same points on a paper flip board, to compare with 3 Game.",
+   "fill": "gray"
+  },
+  "n12": {
+   "x": 5440,
+   "y": 1940,
+   "w": 460,
+   "text": "Emoticons fitted to the head: left out of its own characters and wrapped around its curve. They follow the real face and only appear in the photo booth.",
+   "fill": "gray"
+  },
+  "n7": {
+   "x": 0,
+   "y": 1940,
+   "w": 460,
+   "text": "Move the pointer over it: the eye locks on and narrows, as it will for people far away. Left alone, it looks around.",
+   "fill": "gray"
+  },
+  "n8": {
+   "x": 1360,
+   "y": 1940,
+   "w": 460,
+   "text": "It follows someone coming closer, blinks twice and loads for a moment. Then a light goes from figure to figure, and whoever it has found stays.",
+   "fill": "gray"
+  },
+  "n10": {
+   "x": 2720,
+   "y": 1940,
+   "w": 460,
+   "text": "The first two in frame are brighter: one white, one blue. Everyone else is dark grey or dark blue. The tab breathes slightly while it waits, and stops when a hand goes up.",
+   "fill": "gray"
+  },
+  "n9": {
+   "x": 4080,
+   "y": 1940,
+   "w": 460,
+   "text": "A raised hand wins over who came first. This person is selected and the other blue one steps back.",
+   "fill": "gray"
+  }
+ }
+}
