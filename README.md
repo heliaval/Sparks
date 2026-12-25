@@ -2,7 +2,7 @@
 
 A hands-free webcam duel for event booths. Two people walk up to a laptop, raise a hand, and fight over falling sparks with their bodies. Three minutes later they leave with a photo strip on their phones.
 
-**Play it:** https://heliaval.github.io/sparks-game/
+**Play it:** https://heliaval.github.io/Sparks/
 
 Players need no controller or sign-in, and the booth runs without staff. The screen draws everyone in the room as a live figure made of characters, so people passing by are already in the game before they decide to play.
 
