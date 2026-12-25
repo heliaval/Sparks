@@ -200,6 +200,18 @@ describe('a hand held up beside the head', () => {
   test('a hand or a head that is lost for up to 5 pictures costs no time', () => {
     for (const lost of [1, 3, 5]) for (const gone of [beside(null), null]) expect(watch(1.35, (_, k) => (k % 17 >= 17 - lost ? gone : beside([740, 170]))).most).toBe(1)
   })
+  test('a wave beside the face never fills it, whatever the size of the head', () => {
+    for (const r of [44, 48, 52, 56, 60])
+      for (const [fps, hz, from] of [[30, 1.4, 0], [30, 1, 0.3], [20, 1.4, 0.15], [20, 1, 0], [20, 1.8, 0.45], [12, 1.4, 0]] as const) {
+        const raise = new Raise()
+        let most = 0
+        for (let t = from; t < from + 6; t += 1 / fps) {
+          const x = 640 + 2.9 * r + 45 * Math.sin(2 * Math.PI * hz * t)
+          most = Math.max(most, raise.update({ head: { x: 640, y: 200, r }, unit: r, hands: [null, null], clear: true, rises: [null, { x, y: 200, arm: true }] }, 1 / fps))
+        }
+        expect(most, `head of ${r}`).toBeLessThan(0.9)
+      }
+  })
   test('waving, pumping, walking and a hand up for a moment do not fill it', () => {
     const swing = (t: number, reach: number) => Math.sin(t * 1.4 * 2 * Math.PI) * reach
     expect(watch(5, (t) => beside([780 + swing(t, 45), 170])).most).toBeLessThan(0.75)

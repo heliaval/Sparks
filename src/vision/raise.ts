@@ -47,10 +47,14 @@ const WAVE_BOTH = 0.9
 const WALK = 1.5
 const WINDOW = 0.45
 /** The same for what rises beside the head. People hold it less still, and the trembling of a camera's outline is averaged over `CALM` seconds first. */
-const WAVE_RISE = 1.35
+const WAVE_RISE = 1.25 // of the head that is seen: `unit` is smaller for people further back, whose small wave would count as a large one
 /** Hands that move on both sides are somebody who talks with them. */
 const WAVE_TALK = 1
 const DROP_RISE = 0.7
+/** Seconds that hold a whole swing of a wave. A shorter look sees only a part of it, and too little of that part near the turn. */
+const SWING = 0.8
+/** Between two swings a waving hand looks still for a moment, so it stays waving for this many seconds. */
+const WAVED = 0.4
 /** Two hands that come down together by this much are cheering. Trembling moves each on its own. */
 const DROP_BOTH = 0.3
 const CALM = 0.13
@@ -150,8 +154,9 @@ class Beside {
   missed = false
   private last: Rise | null = null
   private gone = 0
+  private waved = -Infinity
   private readonly calm = [new Calm(), new Calm()] as const
-  private readonly across = new Travel(WINDOW)
+  private readonly across = new Travel(SWING)
   private readonly height = new Travel(PUMP)
 
   update(rise: Rise | null, head: { x: number; y: number }, r: number, time: number, seconds: number, most: number): void {
@@ -172,13 +177,15 @@ class Beside {
     const moved = this.across.add(time, this.calm[0].of(time, at.x))
     this.y = this.calm[1].of(time, at.y)
     this.height.add(time, this.y)
-    this.why = moved >= most ? 'waving' : this.height.risen > DROP_RISE ? 'coming down' : ''
+    if (moved >= most) this.waved = time
+    this.why = time - this.waved < WAVED ? 'waving' : this.height.risen > DROP_RISE ? 'coming down' : ''
   }
   clear(): void {
     this.why = 'no hand'
     this.missed = false
     this.last = null
     this.gone = 0
+    this.waved = -Infinity
     for (const one of [...this.calm, this.across, this.height]) one.clear()
   }
 }
@@ -272,7 +279,7 @@ export class Raise {
     const { head, unit, rises, clear } = posture
     const r = Math.min(head.r, unit ?? head.r)
     const walking = this.body.add(this.time, head.x) / r > WALK
-    if (rises) for (const k of SIDES) this.beside[k].update(rises[k], head, r, this.time, seconds, rises[0] && rises[1] ? WAVE_TALK : WAVE_RISE)
+    if (rises) for (const k of SIDES) this.beside[k].update(rises[k], head, r, this.time, seconds, rises[0] && rises[1] ? WAVE_TALK : (WAVE_RISE * head.r) / r)
     if (rises?.[0] && rises[1]) this.together.add(this.time, (this.beside[0].y + this.beside[1].y) / 2)
     else this.together.clear()
     const reached = this.reach(posture, r, walking)
