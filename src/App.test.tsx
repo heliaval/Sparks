@@ -471,3 +471,13 @@ test('a strip that cannot be made does not end the visit', async () => {
   await run(25)
   expect(screen()).toBe('home')
 })
+
+test('the first click fills the screen, and later ones do not bring it back', async () => {
+  const request = vi.fn(async () => {})
+  document.documentElement.requestFullscreen = request
+  vi.stubGlobal('screen', { height: innerHeight + 200 })
+  await open('#/')
+  await act(async () => void document.body.click())
+  await act(async () => void document.body.click())
+  expect(request).toHaveBeenCalledTimes(1)
+})

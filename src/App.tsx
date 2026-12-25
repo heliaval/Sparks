@@ -10,12 +10,16 @@ function toggleFullScreen() {
   change.catch(() => {}) // The browser may refuse. The page works the same without it.
 }
 
-/** For the pages on a big screen: F is full screen, and the display does not go to sleep. */
+/** For the pages on a big screen: F is full screen, the first click too, and the display does not go to sleep. */
 function useBigScreen(on: boolean) {
   useEffect(() => {
     if (!on) return
     const press = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === 'f' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) toggleFullScreen()
+    }
+    // Once: whoever leaves full screen wants to stay out of it.
+    const click = () => {
+      if (!document.fullscreenElement && innerHeight < screen.height) toggleFullScreen()
     }
     let lock: WakeLockSentinel | undefined
     let ended = false
@@ -28,10 +32,12 @@ function useBigScreen(on: boolean) {
     }
     void stayAwake()
     addEventListener('keydown', press)
+    addEventListener('click', click, { once: true })
     document.addEventListener('visibilitychange', stayAwake)
     return () => {
       ended = true
       removeEventListener('keydown', press)
+      removeEventListener('click', click)
       document.removeEventListener('visibilitychange', stayAwake)
       void lock?.release()
     }

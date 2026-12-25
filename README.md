@@ -33,7 +33,7 @@ npm run build
 npm run preview
 ```
 
-Open the address it prints and allow the camera. Without a camera you can play the same game with the mouse.
+Open the address it prints and allow the camera. The first click fills the screen, and F switches it on and off. Without a camera you can play the same game with the mouse.
 
 | Address | What it is |
 |---|---|
