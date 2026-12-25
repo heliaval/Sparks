@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { Raise, type Posture } from './raise'
+import { Raise, share, type Posture } from './raise'
 
 /** A head of radius 50 at 640, 200, so its top is at 150. */
 const R = 50
@@ -172,5 +172,62 @@ describe('after it is full', () => {
     const before = run(0.3, UP).now
     raise.use()
     expect(raise.value).toBe(before)
+  })
+})
+
+describe('a hand held up beside the head', () => {
+  type Place = [number, number] | null
+  const beside = (right: Place, { left = null, clear = true, arm = true, moved = 0 }: { left?: Place; clear?: boolean; arm?: boolean; moved?: number } = {}): Posture => {
+    const rise = (at: Place) => at && { x: at[0] + moved, y: at[1], arm }
+    return { ...posture({ moved, clear }), rises: [rise(left), rise(right)] }
+  }
+  function watch(seconds: number, at: (t: number, k: number) => Posture | null, fps = 30) {
+    const raise = new Raise()
+    let most = 0
+    for (let k = 0; k < Math.round(seconds * fps); k++) most = Math.max(most, raise.update(at(k / fps, k), 1 / fps))
+    return { most, raise }
+  }
+  test.each([30, 15])('fills the ring in 1.2 s at %i pictures a second, beside the face, with either hand or both', (fps) => {
+    for (const pose of [beside([740, 170]), beside(null, { left: [540, 170] }), beside([740, 170], { left: [540, 170] })]) {
+      expect(watch(1.1, () => pose, fps).most).toBeLessThan(1)
+      expect(watch(1.3, () => pose, fps).most).toBe(1)
+    }
+  })
+  test('trembling is not waving', () => {
+    const shake = (k: number) => Math.sin(k * 2.4) * 12
+    expect(watch(1.3, (_, k) => beside([740 + shake(k), 170 + shake(k + 1)])).most).toBe(1)
+  })
+  test('a hand or a head that is lost for up to 5 pictures costs no time', () => {
+    for (const lost of [1, 3, 5]) for (const gone of [beside(null), null]) expect(watch(1.35, (_, k) => (k % 17 >= 17 - lost ? gone : beside([740, 170]))).most).toBe(1)
+  })
+  test('waving, pumping, walking and a hand up for a moment do not fill it', () => {
+    const swing = (t: number, reach: number) => Math.sin(t * 1.4 * 2 * Math.PI) * reach
+    expect(watch(5, (t) => beside([780 + swing(t, 45), 170])).most).toBeLessThan(0.75)
+    expect(watch(5, (t) => beside([780, 100 + swing(t, 35)])).most).toBeLessThan(0.75)
+    expect(watch(5, (t) => beside([740, 170], { moved: t * 350 })).most).toBeLessThan(0.75)
+    expect(watch(3, (t) => beside(t < 0.6 ? [740, 170] : null)).most).toBeLessThan(0.75)
+  })
+  test('with something above the head only an arm from the own shoulder counts', () => {
+    expect(watch(1.5, () => beside([740, 170], { clear: false })).most).toBe(1)
+    const child = watch(1.5, () => beside([740, 60], { clear: false, arm: false }))
+    expect(child.most).toBe(0)
+    expect(child.raise.why).toBe('something above the head')
+  })
+  test('a small wave of one hand counts, the same movement with both hands is talking', () => {
+    const swing = (t: number) => Math.sin(t * 1.5 * 2 * Math.PI) * 30
+    expect(watch(1.6, (t) => beside([780 + swing(t), 170])).most).toBe(1)
+    expect(watch(5, (t) => beside([780 + swing(t), 170], { left: [500 + swing(t), 170] })).most).toBeLessThan(0.9)
+  })
+  test('a hand that two people share belongs to the nearer head', () => {
+    const [near, far] = [beside([740, 170]), beside(null, { left: [510, 170] })]
+    far.head = { ...far.head, x: 900 }
+    far.rises = [{ x: 750, y: 172, arm: true }, null]
+    share([near, null, far])
+    expect([near.rises![1], far.rises![0]]).toEqual([{ x: 740, y: 170, arm: true }, null])
+  })
+  test('says which rule stops it', () => {
+    expect(watch(1, () => null).raise.why).toBe('no head')
+    expect(watch(1, () => beside(null)).raise.why).toBe('no hand')
+    expect(watch(1, () => beside([740, 170])).raise.why).toBe('')
   })
 })

@@ -16,6 +16,8 @@ export type ToWorker =
   | { type: 'picture'; picture: VideoFrame | ImageBitmap; time: number; players: Mode; fresh: boolean; seat: Side | null; stood: PerSide<number | null>; masks: PerSide<Mask>; people: Float32Array }
   /** In the home view: takes the sides back from everybody. */
   | { type: 'free' }
+  /** From now on say after every picture of the home view what is seen of each person. */
+  | { type: 'why' }
   /** Learn the empty room from the next pictures. */
   | { type: 'learn' }
 
@@ -34,4 +36,6 @@ export type FromWorker =
       /** Milliseconds this picture took. */
       took: number
     }
+  /** One line for each person, or none outside the home view. */
+  | { type: 'why'; lines: string[] | null }
   | { type: 'learned'; result: LearnResult }

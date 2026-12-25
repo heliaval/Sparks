@@ -128,7 +128,7 @@ export interface Person {
   shoulders: PerSide<Landmark>
   /** Middle of each hand. 0 while the hand is in front of the body or close to it: only the outline is seen. */
   hands: PerSide<Landmark>
-  /** Progress of the hands-up gesture: 0 to 1, in 0.6 s with both hands or 1.2 s with one. Stays 1 while the hands stay up. */
+  /** Progress of the raised hand: 0 to 1, in 1.2 s, or in 0.6 s with both hands clearly above the head. Stays 1 while the hands stay up. */
   raise: number
   /** Which way `raise` is filling, or null. */
   raising: 'both' | 'one' | null

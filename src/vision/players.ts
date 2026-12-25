@@ -2,7 +2,7 @@
 import { GRID, MOST_PEOPLE, SIDES, otherSide, type Landmark, type Mask, type Outline, type PerSide, type Person, type Side } from '../contracts'
 import type { Mode } from './messages'
 import { Figure } from './outline'
-import { Raise } from './raise'
+import { Raise, share } from './raise'
 
 const { width: W, height: H, length: N, cell: CELL } = GRID
 const MIDDLE = W / 2
@@ -28,6 +28,13 @@ const LEAVE = 0.6
 /** Cells past each other, and seconds there, before two players change sides. */
 const OVER = 8
 const OVER_SECONDS = 0.6
+/** Seconds of pictures after a break in which a player who still stands there is found again. */
+const STOOD = 1.5
+/** In the home view: seconds a new head in somebody's shape right beside theirs counts as their raised hand, up to this share of their head. A hand near the camera is as large as a head. */
+const FIST = 1.2
+const HAND_FIRST = 3
+/** Seconds such a hand may be lost and still be the same one. */
+const HAND_LOST = 0.4
 /** Seconds a cut-off hand may stay with its owner while it touches only the other player. */
 const CUT_OFF = 0.5
 /** Largest step of a torso between two pictures, in cells. */
@@ -89,6 +96,9 @@ interface Track {
   raise: Raise
   /** The head its shape shows in this picture. */
   head: Head | undefined
+  /** Seconds something as large as a head was up beside theirs, and when that was last seen. */
+  fist: number
+  fistAt: number
 }
 /** How the camera picture of a single player maps onto the stage, in cells: `x` is brought to `HOME_X`. */
 interface Framing {
@@ -128,6 +138,7 @@ export class Players {
   private mode: Mode = 2
   /** The side of a single player, and whether that is one certain person from the home view. */
   private solo: Side = 0
+  private time = 0
   private alone = false
   /** In a round for two that began with one certain person: the side nobody has. It stays empty. */
   private closed: Side | null = null
@@ -138,6 +149,8 @@ export class Players {
   private seat: Side | null = null
   /** In the home view: where the players stood before the pictures broke off, in cells, until they are seen again. */
   private stood: PerSide<number | null> = [null, null]
+  /** Until when they may be seen again. Whoever comes later is somebody else. */
+  private stoodUntil = 0
   /** In a round: people beside the players, who do not become players when one leaves. And how large the player of each side was. */
   private strangers: { x: number; r: number; shown: number; hidden: number }[] = []
   private readonly sizes: PerSide<number> = [0, 0]
@@ -162,6 +175,7 @@ export class Players {
    * The returned pair is reused.
    */
   update(body: Float32Array, seconds: number, mode: Mode, out: PerSide<Mask>): Readonly<PerSide<boolean>> {
+    this.time += seconds
     if (mode !== this.mode) this.change(mode)
     const { inside, before } = this
     // A cell that was in stays in a little longer, so edges do not flicker
@@ -234,6 +248,7 @@ export class Players {
     if (mode !== this.mode) this.change(mode)
     this.reset(mode === 'all' ? null : seat)
     if (mode === 'all') this.stood = stood.map((x) => x && x / CELL) as PerSide<number | null>
+    this.stoodUntil = this.time + STOOD
     if (mode !== 1 || seat === null) return
     this.solo = seat
     this.alone = true
@@ -266,7 +281,7 @@ export class Players {
     figure.reset()
     raise.reset()
     const side = this.mode === 'all' ? null : (slot as Side)
-    this.tracks[slot] = { id: this.nextId++, side, x, y, r, speed: 0, shown: 0, hidden: 0, merged: 0, over: 0, proof, strict: proof === BESIDE, figure, raise, head: undefined }
+    this.tracks[slot] = { id: this.nextId++, side, x, y, r, speed: 0, shown: 0, hidden: 0, merged: 0, over: 0, proof, strict: proof === BESIDE, figure, raise, head: undefined, fist: 0, fistAt: -1 }
   }
 
   /** Marks connected cells with the same number from 0 and returns their sizes. */
@@ -379,11 +394,30 @@ export class Players {
         if (free >= 8 && own(x - r * 1.4, low) && own(x + r * 1.4, low) && own(x - r, chest) && own(x + r, chest)) heads.push({ x, y, r, piece: piece[i]! })
       }
     heads.sort((a, b) => b.r - a.r)
-    // Something small above the head of someone in view is a hand. People further away do not look taller than those in front.
-    const hand = ({ x, y, r }: Head) =>
+    // Something small above the head of someone in view is a hand. People further away do not look taller than those in front. So is something small that is
+    // new in their shape right beside the head: a bent arm that runs together with the shoulder looks like a head with a chest.
+    const hand = ({ x, y, r, piece: k }: Head) =>
       this.tracks.some((track) => {
         const head = track?.figure.head
-        return head !== undefined && head.confidence > 0 && r * CELL < head.r * 0.65 && y * CELL < head.y - 0.8 * head.r && Math.abs(x * CELL - head.x) < 5 * head.r
+        if (!track || !head || head.confidence === 0) return false
+        const large = r * CELL >= head.r * 0.65
+        // With others around it may be one of them
+        if (large && (this.mode !== 'all' || r * CELL > head.r * FIST || this.tracks.some((other) => other && other !== track && other.proof <= 0))) return false
+        const far = Math.abs(x * CELL - head.x)
+        if (!large && y * CELL < head.y - 0.8 * head.r) return far < 5 * head.r
+        const [cx, cy] = [Math.round(head.x / CELL - 0.5), Math.round(head.y / CELL - 0.5)]
+        // Somebody who went behind another person comes out there
+        const known = this.tracks.some((other) => other && other !== track && other.proof <= 0 && (other.hidden > 0 || Math.hypot(other.figure.head.x - x * CELL, other.figure.head.y - y * CELL) < 1.5 * r * CELL + 2 * CELL))
+        const beside = !known && far < 3.5 * head.r && y * CELL < head.y + head.r && cx >= 0 && cx < W && cy >= 0 && cy < H && piece[cy * W + cx] === k
+        if (!beside || !large) return beside
+        // Their own head
+        if (far < (head.r + r * CELL) * 0.9) return false
+        // As large as a head: a hand at first, and a person if it stays
+        if (track.fistAt !== this.time) {
+          track.fist = this.time - track.fistAt > HAND_LOST ? 0 : track.fist + this.time - track.fistAt
+          track.fistAt = this.time
+        }
+        return track.fist < HAND_FIRST
       })
     return heads.filter((head, k) => !hand(head) && heads.findIndex((other) => Math.abs(other.x - head.x) < (other.r + head.r) * 0.9) === k)
   }
@@ -513,6 +547,9 @@ export class Players {
     if (all) {
       people.forEach((person, k) => {
         if (owners[k] !== OTHER || person.r < SMALLEST_FAR) return
+        // Part of the shape of somebody known, and without a head: their arm, or a chair they sit on
+        const whose = person.head ? -1 : people.findIndex((other, n) => other !== person && owners[n] !== OTHER && other.head && this.partPiece[other.parts[0]!] === this.partPiece[person.parts[0]!])
+        if (whose >= 0) return void (owners[k] = owners[whose]!)
         const slot = tracks.includes(null) ? tracks.indexOf(null) : this.makeRoom(person.r)
         if (slot < 0) return
         const beside = people.some((other) => other.r * (person.r < SMALLEST ? PIECE : HAND) > person.r && person.x > other.left - 3 * other.r && person.x < other.right + 3 * other.r)
@@ -849,6 +886,7 @@ export class Players {
   /** In the home view after a break: whoever stands where a player stood is that player, and nobody has to raise a hand twice. */
   private giveBack(): void {
     const { tracks, stood } = this
+    if (this.time > this.stoodUntil) stood.fill(null)
     for (const side of SIDES) {
       const x = stood[side]
       if (x === null) continue
@@ -893,19 +931,21 @@ export class Players {
       const seen = track.hidden === 0
       if (seen) track.figure.update(mask, track.x, track.y, track.r, seconds, track.head)
       if (track.strict ? track.head : track.figure.head.confidence > 0.6 || track.r >= SMALLEST) track.proof -= seconds
-      track.raise.update(seen ? track.figure.posture : null, seconds)
     }
+    const raise = (track: Track | null) => track?.raise.update(track.hidden === 0 ? track.figure.posture : null, seconds)
     if (mode === 2) {
       for (const side of SIDES) {
         this.fill(body, side + 1, out[side])
         draw(tracks[side], out[side])
       }
+      tracks.forEach(raise)
       return
     }
     for (const mask of out) mask.fill(0)
     if (mode === 1) {
       this.fill(body, this.solo + 1, flat)
       draw(tracks[this.solo], flat)
+      raise(tracks[this.solo] ?? null)
       this.frame(seconds, out[this.solo])
       return
     }
@@ -917,6 +957,8 @@ export class Players {
       }
       draw(track, flat)
     })
+    share(tracks.map((track) => (track?.hidden === 0 ? track.figure.posture : null)))
+    tracks.forEach(raise)
     this.unframe(seconds)
   }
 
@@ -933,6 +975,23 @@ export class Players {
         target[i] = beside ? Math.min(127, level) : 0
       }
     }
+  }
+
+  /** For `?why`: one line for each person, also those who are not shown yet. Heights and distances are in head radii from the middle of the head. */
+  why(): string[] {
+    const lines = this.tracks.flatMap((track) => {
+      if (!track) return []
+      const { posture, head } = track.figure
+      const hand = (k: Side) => {
+        if (!posture) return 'unknown'
+        const at = posture.rises?.[k] ?? posture.hands[k]
+        const r = Math.min(posture.unit ?? head.r, head.r)
+        return at ? `${((head.y - at.y) / r).toFixed(1)} high, ${(Math.abs(at.x - head.x) / r).toFixed(1)} beside${posture.rises?.[k] ? '' : ', not held up'}` : 'not found'
+      }
+      const place = track.hidden ? 'out of sight' : track.proof > 0 ? 'not sure yet' : 'in view'
+      return `person ${track.id} (${place}): head ${posture ? 'found' : 'not found'}, left hand ${hand(0)}, right hand ${hand(1)}, ring ${track.raise.value.toFixed(2)}, stopped by: ${track.raise.why || 'nothing'}`
+    })
+    return lines.length ? lines : ['nobody found']
   }
 
   private list(): void {

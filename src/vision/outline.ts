@@ -3,7 +3,7 @@
  * The model says only where a body is. Everything here is read from that shape: the head from the narrowing at the neck, the hands from the ends of long thin parts.
  */
 import { GAP_POINTS, GRID, OUTLINE_POINTS, type Mask, type Outline } from '../contracts'
-import type { Hand, Posture } from './raise'
+import type { Hand, Posture, Rise } from './raise'
 
 const { width: W, height: H, length: N, cell: CELL } = GRID
 /** The grid with two extra cells around it. The inner ring repeats the edge, so a line leaves the picture instead of running along its border. */
@@ -14,6 +14,25 @@ const INSIDE = 127.5
 /** Seconds in which small changes of an edge are averaged. A cell that changes by more than `JUMP` follows at once. */
 const CALM = 0.09
 const JUMP = 90
+/**
+ * The drawn line is calmer than that: seconds in which it is averaged, also over changes that size, while an edge only trembles around it.
+ * What came and what left is added up over `AROUND` cells to each side: trembling stays small there and a movement does not. The line follows
+ * the faster the more that is, and at once where an edge is off by `LOOSE` cells, so that it neither falls behind nor catches up in jumps.
+ */
+const STILL = 0.15
+const LOOSE = 2
+const AROUND = 2
+const BEND = 1.25
+/** Seconds a part that vanishes from a body at rest is still drawn. It is let go early if the loss grows by this much, or if a body part arrived anywhere within `MOVED`. */
+const HOLD = 0.11
+const GROWS = 1.1
+const MOVED = 0.15
+/** So many cells must come or leave for that, in halves of a torso's width, and the loss is kept with `NEAR` cells around it. */
+const MANY = 0.5
+const NEAR = 1
+/** That much of a loss arriving elsewhere is a movement too. Edges count for it that are off by a `SOON` part of what counts otherwise. */
+const PART = 0.18
+const SOON = 0.5
 /** Stage pixels between points while smoothing, and how often each point is averaged with its neighbors. */
 const FINE = 5
 const PASSES = 4
@@ -25,6 +44,9 @@ const LONG = 2
 const SURE = 3.4
 /** The middle of the torso is at most this far below the head. Further means a child on the shoulders of someone. */
 const TALL = 8.5
+/** The spread arms of such a child look like a hand beside the head. There less is enough if the torso is also too broad for the head: more than this many units, about 1.9 for somebody alone. */
+const TALL_RISE = 6.5
+const BROAD_TORSO = 2.4
 /** Radius of a head as a share of half the width of a torso, and the least share of the head that was seen. */
 const NARROW = 0.63
 const LEAST = 0.65
@@ -34,12 +56,39 @@ const REACH = 7.5
 /** A head at the top of the picture ends within one radius of its middle, a hat within 1.8. What reaches the top further out is a raised arm. */
 const PAST_HEAD = 2
 
+/**
+ * What rises beside the head. It is looked for from `NEXT` to `AWAY` beside the middle and its top is at least `BESIDE` out, no lower than the chin (`LEVEL`).
+ * Going outwards the shape must go down and then up again by `NOTCH`. If the gap does not reach down to the middle of the head it must be `SHALLOW` deep, which
+ * a bottle at the mouth is not, unless the top is `OVER_TOP` above the head. Without a gap it counts when it is `HIGHER` above the top of the head, or when the
+ * shape reaches `BROAD` out on that side only, `SOME` above the middle of the head: then the model filled the space between arm and head.
+ * `AWAY`, `LEVEL` and `OVER_TOP` are in radii of the head that was seen, the others in the radius it should have for the size of the body.
+ */
+const NEXT = 1.05
+const AWAY = 5.5
+const BESIDE = 1.3
+const LEVEL = -0.7
+const NOTCH = 0.35
+const SHALLOW = 0.8
+const OVER_TOP = 0.4
+const HIGHER = 0.7
+const BROAD = 2.2
+const SOME = 0.3
+/** A raised hand is at least this far from the middle of the torso, in halves of its width. Hands at a hat are closer, and one of them can be taken for the head. */
+const OUT = 0.8
+
 /** Seconds after which a head that is not seen is looked for from scratch. */
 const FORGET = 0.4
 
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v))
 
 /* ---------- Tracing ---------- */
+
+/** While the drawn line follows: the cells that differ from the mask and by how much, those that change sides, 1 to the body and -1 away from it, how fast each follows, and those that wait. */
+const differ = new Int32Array(N)
+const offs = new Float32Array(PW * PH)
+const turned = new Int8Array(PW * PH)
+const speed = new Float32Array(N)
+const waits = new Uint8Array(PW * PH)
 
 /** Crossings of all lines of one shape, one line after the other, in stage pixels. */
 const traced = new Float32Array(N * 4)
@@ -82,12 +131,10 @@ function trace(field: Float32Array, x0: number, x1: number, y0: number, y1: numb
         cross(cell, entry)
         const [a, b, c, d] = [field[cell]!, field[cell + 1]!, field[cell + PW + 1]!, field[cell + PW]!]
         // Corners clockwise. The line leaves where the next corner clockwise is inside again.
-        const corner = [a > INSIDE, b > INSIDE, c > INSIDE, d > INSIDE]
-        const out = (edge: number) => !corner[edge]! && corner[(edge + 1) & 3]!
-        const both = (corner[0] === corner[2]) && (corner[1] === corner[3])
+        const corners = (a > INSIDE ? 1 : 0) | (b > INSIDE ? 2 : 0) | (c > INSIDE ? 4 : 0) | (d > INSIDE ? 8 : 0)
         let exit = (entry + 1) & 3
-        if (both) exit = (a + b + c + d) / 4 > INSIDE ? (entry + 1) & 3 : (entry + 3) & 3
-        else while (!out(exit)) exit = (exit + 1) & 3
+        if (corners === 5 || corners === 10) exit = (a + b + c + d) / 4 > INSIDE ? (entry + 1) & 3 : (entry + 3) & 3
+        else while (corners & (1 << exit) || !(corners & (1 << ((exit + 1) & 3)))) exit = (exit + 1) & 3
         cell += OVER[exit]!
         entry = (exit + 2) & 3
       } while ((cell !== start || entry !== 0) && end < traced.length - 2)
@@ -181,6 +228,15 @@ export class Figure {
   posture: Posture | null = null
 
   private readonly field = new Float32Array(PW * PH)
+  /** The same for the drawn line only. Places and the gesture are read from `field`, which waits for nothing. */
+  private readonly calm = new Float32Array(PW * PH)
+  /** Seconds since a part arrived. Per side of the body: seconds a loss is held back, and its cells. */
+  private rest = 0
+  private readonly held = [0, 0]
+  private readonly gone = [0, 0]
+  /** From `blend` for the drawn line: how many cells differ, and the squares to look at. */
+  private changes = 0
+  private reach: Squares = [0, 0, 0, 0]
   /** Half the width of the shape below the head, on the narrower side. A hanging arm or a bag widens only one. */
   private slim = Infinity
   /** Shoulders from the middle, in head radii, from pictures in which they were seen. */
@@ -188,8 +244,8 @@ export class Figure {
   /** Seconds since the head was last seen, and where the torso was in the last picture. */
   private lost = Infinity
   private torso = 0
-  /** Where the outline starts, beside the middle of the torso. */
-  private start = 0
+  /** Where the outline starts, beside the middle of the torso, and the same for the drawn line. */
+  private readonly start = [0, 0]
   /** Seconds in which a better head was seen elsewhere. */
   private doubt = 0
 
@@ -197,58 +253,146 @@ export class Figure {
     this.drawn = false
     this.gapCount = 0
     this.field.fill(0)
+    this.calm.fill(0)
+    this.rest = 0
+    for (const one of [this.held, this.gone]) one.fill(0)
     this.head.r = this.head.confidence = 0
     for (const place of [...this.shoulders, ...this.hands]) place.confidence = 0
     this.wide = 1.7
     this.lost = Infinity
-    this.start = 0
+    this.start.fill(0)
     this.posture = null
   }
 
   /** `mask` is this person alone, `x` and `y` the middle of the torso and `r` half its width, in cells. `seen` is a head that stands out in the shape. */
   update(mask: Mask, x: number, y: number, r: number, seconds: number, seen?: Circle): void {
     const box = this.blend(mask, seconds)
-    if (!box) return void (this.posture = null)
-    const loops = trace(this.field, ...box)
-    let body: Loop | null = null
-    for (const loop of loops) if (loop.area > (body?.area ?? 0)) body = loop
+    const body = box && largest(trace(this.field, ...box))
     if (!body) return void (this.posture = null)
     this.findHead(mask, x, y, r, seconds, seen)
-    const headR = this.head.r || r * CELL * 0.5
+    const count = smooth(body)
+    const first = this.below(count, x, r, 0)
+    this.findShoulders(mask)
+    this.findHands(mask, count, first, seconds)
+    const { head } = this
+    const unit = clamp(Math.min(r * CELL, this.slim) * NARROW, LEAST * head.r, head.r)
+    // Further up than that is a child on the shoulders
+    const tall = (y + 0.5) * CELL - head.y
+    const own = tall < TALL * head.r
+    this.posture = head.confidence > 0.2 ? { head, unit, hands: [this.tips[0], this.tips[1]], clear: own && this.clearAbove(mask), rises: own && (tall < TALL_RISE * head.r || r * CELL < BROAD_TORSO * unit) ? this.rising(mask, unit, (x + 0.5) * CELL, r * CELL) : [null, null] } : null
+    // Last, since it works in the same buffers
+    this.draw(x, r, seconds)
+  }
 
+  /** The line that is drawn, and the gaps in it. */
+  private draw(x: number, r: number, seconds: number): void {
+    this.settleDown(x, r, seconds)
+    const loops = trace(this.calm, ...this.reach)
+    const body = largest(loops)
+    if (!body) return
+    const headR = this.head.r || r * CELL * 0.5
     this.gapCount = 0
     for (const hole of loops.filter((loop) => loop.area < -0.5 * headR * headR).sort((a, b) => a.area - b.area).slice(0, 2)) settle(smooth(hole), 0, this.gaps[this.gapCount++]!)
-
     const count = smooth(body)
-    // Starts below the torso and near the last start, so the points stay in place while the arms move
-    const under = (x + 0.5) * CELL + clamp(this.start, -r * CELL, r * CELL)
+    settle(count, this.below(count, x, r, 1), this.outline)
+    this.drawn = true
+  }
+
+  /** The point to start from: below the torso and near the last start, so the points stay in place while the arms move. */
+  private below(count: number, x: number, r: number, line: 0 | 1): number {
+    const under = (x + 0.5) * CELL + clamp(this.start[line]!, -r * CELL, r * CELL)
     let first = 0
     let best = -Infinity
     for (let i = 0; i < count; i++) {
       const low = fineY[i]! - 0.7 * Math.abs(fineX[i]! - under)
       if (low > best) [best, first] = [low, i]
     }
-    this.start = fineX[first]! - (x + 0.5) * CELL
-    settle(count, first, this.outline)
-    this.drawn = true
-    this.findShoulders(mask)
-    this.findHands(mask, count, first, seconds)
-    const { head } = this
-    const unit = clamp(Math.min(r * CELL, this.slim) * NARROW, LEAST * head.r, head.r)
-    this.posture = head.confidence > 0.2 ? { head, unit, hands: [this.tips[0], this.tips[1]], clear: this.clearAbove(mask) && (y + 0.5) * CELL - head.y < TALL * head.r } : null
+    this.start[line] = fineX[first]! - (x + 0.5) * CELL
+    return first
   }
 
-  /** Follows the mask: calm where little changes, at once where a body arrives or leaves. Returns the squares to look at. */
-  private blend(mask: Mask, seconds: number): [number, number, number, number] | null {
-    const { field } = this
+  /** Follows the mask for the drawn line: slowly while only the edge trembles, the faster the more moves, and a moment later where a part of a body at rest is lost. */
+  private settleDown(x: number, r: number, seconds: number): void {
+    const { calm, held, gone, changes } = this
+    const slow = this.drawn ? 1 - Math.exp(-seconds / STILL) : 1
+    // An edge that is off by `LOOSE` cells along the whole window adds up to this
+    const full = 255 * LOOSE * (2 * AROUND + 1)
+    const middle = x + 2
+    let came = 0
+    let arrived = 0
+    const left = [0, 0]
+    for (let k = 0; k < changes; k++) {
+      const p = differ[k]!
+      let [more, less] = [0, 0]
+      for (let row = p - AROUND * PW; row <= p + AROUND * PW; row += PW)
+        for (let q = row - AROUND; q <= row + AROUND; q++) {
+          const off = offs[q]!
+          if (off > 0) more += off
+          else less -= off
+        }
+      const share = Math.max(more, less) / full
+      speed[k] = share >= 1 ? 1 : Math.max(slow, share ** BEND)
+      if (turned[p]! > 0) {
+        if (share >= 1) came++
+        if (share >= SOON) arrived++
+      } else if (turned[p] && share >= 1) left[p % PW < middle ? 0 : 1]!++
+    }
+    // A few are only a strong tremble
+    const few = MANY * r
+    // Where something is only lost, next to nothing arrives
+    const moves = came > few || left.some((all, side) => all > few && (arrived > all * PART || (held[side]! > 0 && all > gone[side]! * GROWS)))
+    this.rest = moves ? 0 : this.rest + seconds
+    const wait = left.map((all, side) => {
+      held[side] = all > few ? held[side]! + seconds : 0
+      gone[side] = all
+      return this.rest > MOVED && held[side]! > 0 && held[side]! < HOLD
+    })
+    if (wait[0] || wait[1]) {
+      waits.fill(0)
+      for (let k = 0; k < changes; k++) {
+        const p = differ[k]!
+        if (turned[p]! >= 0 || speed[k]! < 1 || !wait[p % PW < middle ? 0 : 1]) continue
+        for (let row = p - NEAR * PW; row <= p + NEAR * PW; row += PW) waits.fill(1, row - NEAR, row + NEAR + 1)
+      }
+      for (let k = 0; k < changes; k++) if (waits[differ[k]!]) speed[k] = 0
+    }
+    for (let k = 0; k < changes; k++) {
+      const p = differ[k]!
+      const off = offs[p]!
+      calm[p] = calm[p]! + (Math.abs(off) < 1 ? off : off * speed[k]!)
+    }
+    repeatBorder(calm)
+  }
+
+  /** Follows the mask: calm where little changes, at once where a body arrives or leaves. Returns the squares to look at. Also notes where `calm` differs from the mask. */
+  private blend(mask: Mask, seconds: number): Squares | null {
+    const { field, calm: line } = this
     const calm = this.drawn ? 1 - Math.exp(-seconds / CALM) : 1
     let [x0, x1, y0, y1]: number[] = [W, -1, H, -1]
+    // The same for the drawn line: what was in or is in now
+    let [left, right, top, bottom]: number[] = [W, -1, H, -1]
+    let all = 0
+    turned.fill(0)
+    offs.fill(0)
     for (let y = 0, i = 0; y < H; y++)
       for (let x = 0, p = (y + 2) * PW + 2; x < W; x++, i++, p++) {
         const now = field[p]!
-        const off = mask[i]! - now
-        if (off === 0 && now === 0) continue
-        const next = off > JUMP || off < -JUMP ? mask[i]! : now + off * calm
+        const goal = mask[i]!
+        const drawn = line[p]!
+        if (goal === 0 && now === 0 && drawn === 0) continue
+        if (drawn !== goal) {
+          differ[all++] = p
+          offs[p] = goal - drawn
+          if (drawn > INSIDE !== goal > INSIDE) turned[p] = goal > INSIDE ? 1 : -1
+        }
+        if (drawn > INSIDE || goal > INSIDE) {
+          if (x < left!) left = x
+          if (x > right!) right = x
+          if (y < top!) top = y
+          if (y > bottom!) bottom = y
+        }
+        const off = goal - now
+        const next = off > JUMP || off < -JUMP ? goal : now + off * calm
         field[p] = next < 1 ? 0 : next
         if (next <= INSIDE) continue
         if (x < x0!) x0 = x
@@ -256,17 +400,11 @@ export class Figure {
         if (y < y0!) y0 = y
         if (y > y1!) y1 = y
       }
+    this.changes = all
+    this.reach = around(left!, right!, top!, bottom!)
     if (x1! < 0) return null
-    // Repeats the border once outside the picture
-    for (let x = 2; x < W + 2; x++) {
-      field[PW + x] = field[2 * PW + x]!
-      field[(H + 2) * PW + x] = field[(H + 1) * PW + x]!
-    }
-    for (let y = 1; y < H + 3; y++) {
-      field[y * PW + 1] = field[y * PW + 2]!
-      field[y * PW + W + 2] = field[y * PW + W + 1]!
-    }
-    return [Math.max(0, x0! - 1), Math.min(PW - 2, x1! + 3), Math.max(0, y0! - 1), Math.min(PH - 2, y1! + 3)]
+    repeatBorder(field)
+    return around(x0!, x1!, y0!, y1!)
   }
 
   /**
@@ -433,7 +571,7 @@ export class Figure {
     let length = 0
     for (let i = 0; i < count; i++) length += Math.hypot(fineX[i]! - fineX[(i + 1) % count]!, fineY[i]! - fineY[(i + 1) % count]!)
     const step = length / count
-    const wrap = (i: number) => ((i % count) + count) % count
+    const wrap = (i: number) => (i >= 0 && i < count ? i : ((i % count) + count) % count)
     const most = Math.min(Math.floor(count / 2) - 1, Math.ceil((SURE * R) / step))
     let crown = 0
     let nearest = Infinity
@@ -508,6 +646,49 @@ export class Figure {
     return reach(step) < PAST_HEAD * r || reach(-step) >= PAST_HEAD * r ? null : { x: x + step * (reach(step) - 0.4 * r), y: 4, cut: true, confidence: 0.3 }
   }
 
+  /** On each side the top of what rises beside the head, such as a hand held up with a bent arm. It needs no long thin limb, only a shape that goes up again beside the head. */
+  private rising(mask: Mask, r: number, torso: number, half: number): [Rise | null, Rise | null] {
+    const { x, y, r: whole } = this.head
+    const from = Math.max(0, Math.round((y - 6 * r) / CELL))
+    const to = Math.min(H - 2, Math.round((y + 1.5 * r) / CELL))
+    const sides = ([-1, 1] as const).map((step) => {
+      const columns: { x: number; top: number }[] = []
+      for (let c = Math.round((x + step * NEXT * r) / CELL - 0.5); c >= 0 && c < W && Math.abs((c + 0.5) * CELL - x) < AWAY * whole; c += step) {
+        let row = from
+        while (row < to && !(mask[row * W + c]! >= 128 && mask[(row + 1) * W + c]! >= 128)) row++
+        // The edge between two cells, from how full the one above is
+        columns.push({ x: (c + 0.5) * CELL, top: (row - (row ? mask[(row - 1) * W + c]! / 255 : 0)) * CELL })
+      }
+      const broad = columns.some((one) => Math.abs(one.x - x) > BROAD * r && one.top < y - SOME * r)
+      // The side of a head, thick hair or a hat only goes down from the middle outwards. A hand goes up again behind a gap.
+      let low = -Infinity
+      const again = columns.filter(({ x: at, top }) => {
+        const deep = low
+        low = Math.max(low, top)
+        return deep - top > (deep > y || top < y - (1 + OVER_TOP) * whole ? NOTCH : SHALLOW) * r && Math.abs(at - x) >= BESIDE * r
+      })
+      const peakOf = (some: typeof columns) => {
+        const top = Math.min(...some.map((one) => one.top))
+        const peak = some.filter((one) => one.top < top + 0.2 * r)
+        const middle = peak.reduce((sum, one) => sum + one.x, 0) / (peak.length || 1)
+        return { top, middle, found: peak.length > 0 && Math.abs(middle - x) >= BESIDE * r && step * (middle - torso) >= OUT * half && top < y - LEVEL * whole }
+      }
+      const gap = peakOf(again)
+      return gap.found ? { ...gap, broad, gap: true } : { ...peakOf(columns), broad, gap: false }
+    })
+    return sides.map(({ top, middle, gap, broad, found }, k): Rise | null => {
+      const out = gap || top < y - (1 + HIGHER) * r || (broad && !sides[1 - k]!.broad)
+      if (!found || !out) return null
+      const row = Math.min(H - 1, Math.round((y + 1.2 * r) / CELL))
+      let arm = false
+      for (let far = 1.15 * r; far < 4 * r && !arm; far += CELL / 2) {
+        const c = Math.round((x + (k ? far : -far)) / CELL - 0.5)
+        arm = c >= 0 && c < W && mask[row * W + c]! >= 128
+      }
+      return { x: middle, y: top, arm }
+    }) as [Rise | null, Rise | null]
+  }
+
   /** Whether the space right above the head is empty. */
   private clearAbove(mask: Mask): boolean {
     const { x, y, r } = this.head
@@ -519,6 +700,26 @@ export class Figure {
       }
     return filled <= all * 0.25
   }
+}
+
+/** The squares to look at for a shape in these columns and rows, the ends included. */
+type Squares = [x0: number, x1: number, y0: number, y1: number]
+const around = (x0: number, x1: number, y0: number, y1: number): Squares => [Math.max(0, x0 - 1), Math.min(PW - 2, x1 + 3), Math.max(0, y0 - 1), Math.min(PH - 2, y1 + 3)]
+/** Repeats the border once outside the picture. */
+function repeatBorder(field: Float32Array): void {
+  for (let x = 2; x < W + 2; x++) {
+    field[PW + x] = field[2 * PW + x]!
+    field[(H + 2) * PW + x] = field[(H + 1) * PW + x]!
+  }
+  for (let y = 1; y < H + 3; y++) {
+    field[y * PW + 1] = field[y * PW + 2]!
+    field[y * PW + W + 2] = field[y * PW + W + 1]!
+  }
+}
+function largest(loops: readonly Loop[]): Loop | null {
+  let body: Loop | null = null
+  for (const loop of loops) if (loop.area > (body?.area ?? 0)) body = loop
+  return body
 }
 
 /** Moves a place toward where it was seen: calm for small differences, at once for large ones. */

@@ -502,6 +502,16 @@ describe('from the home view into a round', () => {
     look.show(1, draw({ x: 600 }, { x: 300 }))
     expect(look.players.people.map(({ side }) => side).sort()).toEqual([0, null])
   })
+  test('after a break somebody who walks to the place of one who left is no player', () => {
+    const look = view()
+    look.players.goOn('all', 0, [400, null])
+    look.show(2, new Float32Array(14400))
+    look.show(2, (t) => draw({ x: 1400 - 1000 * Math.min(1, t * 1.2) }))
+    look.show(1, draw({ x: 400 }))
+    expect(look.present).toEqual([false, false])
+    look.show(1.5, draw(up(400)))
+    expect(look.present).toEqual([true, false])
+  })
   test('sides that were taken back do not return after a break', () => {
     const look = view()
     look.players.goOn('all', 0, [400, null])

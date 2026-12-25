@@ -65,6 +65,8 @@ let empty = 0
 let learning: { samples: Uint8ClampedArray[]; seconds: number; occupied: number; asked: boolean } | null = null
 
 let lastTime = 0
+/** Whether the page asked what is seen of each person. */
+let why = false
 let brightness = 128
 
 /** A model whose graphics chip went away may never answer. */
@@ -269,6 +271,7 @@ async function look({ picture, time, players: mode, fresh, seat, stood, masks, p
 
   const present: PerSide<boolean> = [...players.update(body, seconds, mode, masks)]
   packPeople(players.people, people)
+  if (why) page.postMessage({ type: 'why', lines: everyone ? players.why() : null })
   const took = performance.now() - started
   const status: RoomStatus = !learned ? 'unknown' : changed ? 'changed' : 'learned'
   // Without the model and without a room nobody can be found, and the room is learned only with the model.
@@ -290,6 +293,7 @@ async function look({ picture, time, players: mode, fresh, seat, stood, masks, p
 page.onmessage = ({ data }) => {
   if (data.type === 'picture') void look(data)
   else if (data.type === 'free') players.free()
+  else if (data.type === 'why') why = true
   else learning = { samples: [], seconds: 0, occupied: 0, asked: true }
 }
 void switchTo('gpu')

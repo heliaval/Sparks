@@ -3,6 +3,7 @@ import { SIDES, type CameraProblem, type CameraStatus, type LearnResult, type Ma
 import type { FromWorker, Method, Mode, ToWorker } from './messages'
 import { createFeed, emptyMasks } from './feed'
 import { PEOPLE_LENGTH, unpackPeople } from './people'
+import { asksWhy, createWhy } from './why'
 
 export interface CameraSource extends VisionSource {
   /** How people are being found now, and the milliseconds the last picture took. For staff and tests. */
@@ -51,6 +52,7 @@ const supported = () =>
 
 export function createCameraSource(): CameraSource {
   const feed = createFeed()
+  const why = asksWhy() ? createWhy() : null
   let players: Mode = 2
   let started = false
   /** Goes up whenever the camera is opened or closed, so late answers of an earlier try are ignored. */
@@ -102,6 +104,7 @@ export function createCameraSource(): CameraSource {
     sparePeople = new Float32Array(PEOPLE_LENGTH)
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => hear(data)
+    if (why) tell({ type: 'why' })
     worker.onerror = (event) => {
       event.preventDefault()
       console.warn('The part that finds people stopped.', event.message)
@@ -114,6 +117,11 @@ export function createCameraSource(): CameraSource {
   function hear(message: FromWorker) {
     if (message.type === 'learned') {
       learning?.answer(message.result)
+      return
+    }
+    if (message.type === 'why') {
+      if (started && message.lines) why?.show(message.lines)
+      else why?.remove()
       return
     }
     busy = false
@@ -148,6 +156,7 @@ export function createCameraSource(): CameraSource {
       if (source !== video) return
       watch(source)
       quiet = 0
+      why?.taken()
       newest = picture.captureTime ?? now
       pass()
     })
@@ -285,6 +294,7 @@ export function createCameraSource(): CameraSource {
     },
     stop() {
       started = false
+      why?.remove()
       clearInterval(timer)
       navigator.mediaDevices?.removeEventListener('devicechange', devicesChanged)
       close()
