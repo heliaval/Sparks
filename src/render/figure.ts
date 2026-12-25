@@ -110,7 +110,7 @@ const LATER = 6
 /** A hand is a ball of this many head radii. */
 const HAND = 0.6
 /** The ball follows only what is more than this, in head radii. */
-const LAX = 0.16
+const LAX = 0.12
 
 /** Shared room to work in, large enough for the finest grid. */
 const ROOM = MOST_COLUMNS * 94

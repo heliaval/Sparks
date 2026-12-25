@@ -11,8 +11,9 @@
  * The tab, the logo in the corner, the countdowns and the leaderboard are not drawn here: they are part of the page.
  * People are drawn only from outlines and a few places on the body, never from a camera picture.
  */
-import { otherSide, OUTLINE_POINTS, SIDES, STAGE, type Body, type GameEvent, type PerSide, type Renderer, type RoundNumber, type RoundSnapshot, type Side, type VisionFrame } from '../contracts'
+import { otherSide, OUTLINE_POINTS, SIDES, STAGE, type Body, type GameEvent, type PerSide, type Person, type Renderer, type RoundNumber, type RoundSnapshot, type Side, type VisionFrame } from '../contracts'
 import { drawnAt, stretchOf } from '../wide'
+import { Between } from './between'
 import { ASKING, HEAD, standing } from './bodies'
 import { clearPart, createCells, drawCells, type Cells } from './cells'
 import { drawConfetti } from './confetti'
@@ -93,6 +94,10 @@ const BUDGET = 1.8
 const GAP = 30
 /** How many pictures in a row a figure can wait: players, and people passing by. */
 const WAITS = { player: 1, passing: 3 }
+/** Pictures without movement between two of the camera, after a figure had to wait: there is no time for it then. */
+const TIGHT = 120
+/** So many pictures of the screen a player whose outline is missing is shown as before. */
+const MISSED = 10
 /** A head may move this far, in stage pixels, before the view goes after it. */
 const LOOSE = 70
 
@@ -206,8 +211,16 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
   }
   const arts = new Map<string, Kept>()
   let turn = 0
-  /** Who was drawn on each side last, and when. */
-  const last: PerSide<{ who: string; turn: number }> = [{ who: 'mask', turn: -Infinity }, { who: 'mask', turn: -Infinity }]
+  const betweens = new Map<number, Between>()
+  let tight = 0
+
+  /** What to draw of a player in this picture of the screen: on the way to the newest shape, when there is time for it. */
+  function onTheWay(person: Person, time: number): { shape: Shape; time: number } {
+    if (tight > 0) return { shape: personShape(person), time }
+    let between = betweens.get(person.id)
+    if (!between) betweens.set(person.id, (between = new Between()))
+    return between.see(person, personShape(person), time)
+  }
 
   /** Brings the figures of this picture up to date and returns them in the same order. */
   function artsOf(all: readonly Seen[], size: CellSize): FigureArt[] {
@@ -227,6 +240,7 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
       // Somebody new takes many times longer. In the booth, two at once would hold up the picture, so the second comes with the next one.
       if ((one.cost > 0 ? spent > 0 && spent + one.cost > BUDGET : spent > 4) && one.waited < (passing ? WAITS.passing : WAITS.player)) {
         one.waited++
+        tight = TIGHT
         continue
       }
       const from = performance.now()
@@ -243,11 +257,14 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
   }
   function tidy(): void {
     turn++
+    if (tight > 0) tight--
+    if (tight > 0 || betweens.size > 8) betweens.clear()
     for (const [key, { used }] of arts) if (turn - used > 30) arts.delete(key)
   }
 
   let shown: { figures: readonly Seen[]; close: boolean } = { figures: [], close: false }
 
+  const lastSeen: PerSide<{ seen: { who: string; shape: Shape; time: number }; turn: number } | null> = [null, null]
   /** What a side looks like: the camera's outline when there is one, else the mask or the computer's figure. */
   function shapeOf(side: Side, frame: VisionFrame | undefined, body: Body | undefined): { who: string; shape: Shape; time: number; plain?: Shape } | null {
     if (body === null) return null
@@ -257,11 +274,15 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
     }
     const person = frame?.people.find((one) => one.side === side)
     if (frame && person) {
-      last[side] = { who: String(person.id), turn }
-      return { who: last[side].who, shape: personShape(person), time: frame.time }
+      const seen = { who: String(person.id), ...onTheWay(person, frame.time) }
+      lastSeen[side] = { seen, turn }
+      return seen
     }
     // Missing from the list for a moment they stay the same figure: a new one may have to wait for the next picture, and nobody would be there
-    const who = turn - last[side].turn < GAP ? last[side].who : 'mask'
+    const last = lastSeen[side]
+    const missing = last ? turn - last.turn : Infinity
+    if (body && last && missing <= MISSED) return last.seen
+    const who = last && missing < GAP ? last.seen.who : 'mask'
     // The mask of the rules is narrower than what is seen
     if (body) return { who, shape: maskShape(frame && stretch !== 1 ? frame.masks[side] : body.mask), time: NaN }
     return frame?.present[side] ? { who, shape: maskShape(frame.masks[side]), time: frame.time } : null
@@ -353,7 +374,7 @@ export function createRenderer(canvas: HTMLCanvasElement, { reducedMotion: still
             }
       const standings = crowd.stand(depth.sort(frame.people))
       const all = artsOf(
-        standings.map(({ person, side, shade }) => ({ who: String(person.id), side, shape: personShape(person), time: frame.time, view: views.get(person.id)!, face: null, passing: shade > 0 })),
+        standings.map(({ person, side, shade }) => ({ who: String(person.id), side, ...(standings.length === 1 ? onTheWay(person, frame.time) : { shape: personShape(person), time: frame.time }), view: views.get(person.id)!, face: null, passing: shade > 0 })),
         BODY,
       )
       for (const [k, { person, side, shade }] of standings.entries()) {
