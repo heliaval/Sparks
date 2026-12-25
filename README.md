@@ -4,6 +4,10 @@ A hands-free webcam duel for event booths. Two people walk up to a laptop, raise
 
 **Play it:** https://heliaval.github.io/Sparks/
 
+| Everyone in view becomes a figure | Fighting over sparks in round 1 |
+|---|---|
+| ![Four figures made of characters stand on a black screen, and the tab says: Raise a hand to play](docs/pictures/home.png) | ![Two figures reach for white sparks between their goals, with 24 seconds left](docs/pictures/round-1.png) |
+
 Players need no controller or sign-in, and the booth runs without staff. The screen draws everyone in the room as a live figure made of characters, so people passing by are already in the game before they decide to play.
 
 ## How a visit goes
@@ -85,7 +89,7 @@ The browser tests play whole games in Chrome, with people drawn into a simulated
 
 ## License
 
-The code is under the [MIT License](LICENSE). Typefaces, models and packages keep their own licenses.
+The code is under the [MIT License](LICENSE). Typefaces, models and packages keep their own licenses, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ---
 
