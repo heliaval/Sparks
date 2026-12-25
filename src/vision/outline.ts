@@ -23,6 +23,14 @@ const STILL = 0.15
 const LOOSE = 2
 const AROUND = 2
 const BEND = 1.25
+/**
+ * Trembling goes back and forth, and a slow movement goes on. What came and left is also followed over `GOES_ON` seconds: edges that together went
+ * more than `GOING` of what counts as off in that time are followed, up to `MOST` at `GONE`.
+ */
+const GOES_ON = 0.12
+const GOING = 0.1
+const GONE = 0.2
+const MOST = 0.6
 /** Seconds a part that vanishes from a body at rest is still drawn. It is let go early if the loss grows by this much, or if a body part arrived anywhere within `MOVED`. */
 const HOLD = 0.11
 const GROWS = 1.1
@@ -230,8 +238,11 @@ export class Figure {
   private readonly field = new Float32Array(PW * PH)
   /** The same for the drawn line only. Places and the gesture are read from `field`, which waits for nothing. */
   private readonly calm = new Float32Array(PW * PH)
-  /** Seconds since a part arrived. Per side of the body: seconds a loss is held back, and its cells. */
-  private rest = 0
+  /** The mask of the last picture, and how each cell of it changed lately, for each picture. */
+  private readonly last = new Uint8Array(N)
+  private readonly drift = new Float32Array(PW * PH)
+  /** Seconds since a part arrived: they rest. Per side of the body: seconds a loss is held back, and its cells. */
+  rest = 0
   private readonly held = [0, 0]
   private readonly gone = [0, 0]
   /** From `blend` for the drawn line: how many cells differ, and the squares to look at. */
@@ -254,6 +265,8 @@ export class Figure {
     this.gapCount = 0
     this.field.fill(0)
     this.calm.fill(0)
+    this.drift.fill(0)
+    this.last.fill(0)
     this.rest = 0
     for (const one of [this.held, this.gone]) one.fill(0)
     this.head.r = this.head.confidence = 0
@@ -313,7 +326,7 @@ export class Figure {
 
   /** Follows the mask for the drawn line: slowly while only the edge trembles, the faster the more moves, and a moment later where a part of a body at rest is lost. */
   private settleDown(x: number, r: number, seconds: number): void {
-    const { calm, held, gone, changes } = this
+    const { calm, held, gone, changes, drift } = this
     const slow = this.drawn ? 1 - Math.exp(-seconds / STILL) : 1
     // An edge that is off by `LOOSE` cells along the whole window adds up to this
     const full = 255 * LOOSE * (2 * AROUND + 1)
@@ -323,15 +336,16 @@ export class Figure {
     const left = [0, 0]
     for (let k = 0; k < changes; k++) {
       const p = differ[k]!
-      let [more, less] = [0, 0]
+      let [more, less, going] = [0, 0, 0]
       for (let row = p - AROUND * PW; row <= p + AROUND * PW; row += PW)
         for (let q = row - AROUND; q <= row + AROUND; q++) {
           const off = offs[q]!
           if (off > 0) more += off
           else less -= off
+          going += drift[q]!
         }
       const share = Math.max(more, less) / full
-      speed[k] = share >= 1 ? 1 : Math.max(slow, share ** BEND)
+      speed[k] = share >= 1 ? 1 : Math.max(slow, share ** BEND, clamp((Math.abs(going) / full - GOING) / (GONE - GOING), 0, 1) * MOST)
       if (turned[p]! > 0) {
         if (share >= 1) came++
         if (share >= SOON) arrived++
@@ -368,6 +382,8 @@ export class Figure {
   private blend(mask: Mask, seconds: number): Squares | null {
     const { field, calm: line } = this
     const calm = this.drawn ? 1 - Math.exp(-seconds / CALM) : 1
+    const { last, drift } = this
+    const lately = this.drawn ? 1 - Math.exp(-seconds / GOES_ON) : 0
     let [x0, x1, y0, y1]: number[] = [W, -1, H, -1]
     // The same for the drawn line: what was in or is in now
     let [left, right, top, bottom]: number[] = [W, -1, H, -1]
@@ -379,7 +395,10 @@ export class Figure {
         const now = field[p]!
         const goal = mask[i]!
         const drawn = line[p]!
-        if (goal === 0 && now === 0 && drawn === 0) continue
+        const goes = drift[p]! + ((goal - last[i]!) * (0.04 / seconds) - drift[p]!) * lately
+        drift[p] = Math.abs(goes) < 1 ? 0 : goes
+        last[i] = goal
+        if (goal === 0 && now === 0 && drawn === 0 && drift[p] === 0) continue
         if (drawn !== goal) {
           differ[all++] = p
           offs[p] = goal - drawn
@@ -722,10 +741,23 @@ function largest(loops: readonly Loop[]): Loop | null {
   return body
 }
 
-/** Moves a place toward where it was seen: calm for small differences, at once for large ones. */
+/** Seconds over which it is told whether a place goes somewhere, and the speed that is only trembling, in radii a second. */
+const WAY = 0.15
+const TREMBLES = 1.2
+/** Where each place was last seen and how it goes, in pixels a second. Kept apart, since places are handed on as they are. */
+const ways = new WeakMap<object, { x: number; y: number; dx: number; dy: number }>()
+/** Moves a place toward where it was seen: calm for small differences, at once for large ones, and the closer the faster it goes. */
 function follow(place: { x: number; y: number }, x: number, y: number, r: number, seconds: number): void {
   const far = Math.hypot(x - place.x, y - place.y) / r
-  const k = seconds === Infinity ? 1 : 1 - Math.exp((-seconds / 0.1) * (1 + 40 * far * far))
+  const way = ways.get(place) ?? { x, y, dx: 0, dy: 0 }
+  ways.set(place, way)
+  const part = seconds === Infinity ? 0 : 1 - Math.exp(-seconds / WAY)
+  way.dx = part && way.dx + ((x - way.x) / seconds - way.dx) * part
+  way.dy = part && way.dy + ((y - way.y) / seconds - way.dy) * part
+  way.x = x
+  way.y = y
+  const going = Math.max(0, Math.hypot(way.dx, way.dy) / r - TREMBLES)
+  const k = seconds === Infinity ? 1 : 1 - Math.exp((-seconds / 0.1) * (1 + 40 * far * far + 5 * going))
   place.x += (x - place.x) * k
   place.y += (y - place.y) * k
 }

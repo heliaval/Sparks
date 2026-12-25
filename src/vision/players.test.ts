@@ -157,4 +157,50 @@ describe('one player', () => {
     expect(area(masks[0])).toBeGreaterThan(300)
     expect(area(masks[0])).toBeLessThan(area(near.map((v) => v * 255) as unknown as Mask) * 0.6)
   })
+  /** Where the head is shown, and the width of the head there, in cells. */
+  const headOf = (mask: Mask) => {
+    const row = Math.min(...Array.from(mask.keys()).filter((i) => mask[i]! >= 128).map((i) => Math.floor(i / W))) + 4
+    const own = Array.from({ length: W }, (_, x) => x).filter((x) => mask[row * W + x]! >= 128)
+    return { x: (own[0]! + own.at(-1)!) / 2, wide: own.length }
+  }
+  test('who leans over and stays there is shown there, and nothing moves on its own', () => {
+    const { masks, show } = table(1)
+    show(3, picture({ x: 80 }))
+    const before = headOf(masks[0]).x
+    show(0.5, (t) => picture({ x: 80 + 16 * t }))
+    const there = headOf(masks[0]).x
+    expect(there - before).toBeCloseTo(16, 0)
+    show(6, picture({ x: 96 }))
+    expect(headOf(masks[0]).x).toBeCloseTo(there, 0)
+  })
+  test('keeps place and size when a chair is taken for a part of the body', () => {
+    const { masks, show } = table(1)
+    const alone = picture({ x: 80, size: 1.6 })
+    const chair = alone.map((v, i) => (i % W > 80 && i % W < 112 && i > 45 * W ? 1 : v))
+    show(3, alone)
+    const before = headOf(masks[0])
+    show(6, chair)
+    expect(headOf(masks[0]).x).toBeCloseTo(before.x, 0)
+    expect(Math.abs(headOf(masks[0]).wide - before.wide)).toBeLessThanOrEqual(1)
+  })
+  test('who moved to another place and slowly moves an arm there is not moved until they rest', () => {
+    const { masks, show } = table(1)
+    show(3, picture({ x: 60, hand: [84, 60] }))
+    show(1, (t) => picture({ x: 60 + 25 * t, hand: [84 + 25 * t, 60] }))
+    const there = headOf(masks[0]).x
+    // Up and down in 3 s, as the trembling edge of an arm at rest would go
+    for (let k = 0; k < 5; k++) show(3, (t) => picture({ x: 85, hand: [109, 50 + 10 * Math.cos(2 * Math.PI * t)] }))
+    expect(headOf(masks[0]).x).toBeCloseTo(there, 0)
+    show(6, picture({ x: 85, hand: [109, 60] }))
+    expect(there - headOf(masks[0]).x).toBeGreaterThan(20)
+  })
+  test('who moved to another place is brought back once they rest', () => {
+    const { masks, show } = table(1)
+    show(3, picture({ x: 60 }))
+    const home = headOf(masks[0]).x
+    show(1, (t) => picture({ x: 60 + 25 * t }))
+    expect(headOf(masks[0]).x - home).toBeGreaterThan(20)
+    show(6, picture({ x: 85 }))
+    expect(Math.abs(headOf(masks[0]).x - home)).toBeLessThan(3)
+  })
 })

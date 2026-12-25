@@ -107,6 +107,7 @@ interface Track {
 interface Framing {
   x: number
   scale: number
+  /** Seconds they have been somewhere else, or of another size. */
   off: number
   moving: boolean
   /** Seconds since it began. A glide from the home view starts gently. */
@@ -116,6 +117,24 @@ interface Framing {
 /** Where the outline of the home setup screen stands, and half the width of its torso. */
 const HOME_X = 330 / CELL
 const HOME_R = 110 / CELL
+/**
+ * A single player keeps their place and size on the stage, so that all they see move is their own movement. Only who stays `FREE` cells of the stage or a
+ * `FREE_SIZE` part of their size away for `LASTS` seconds is brought back, and only while they rest: head and hands stay within `CALM` head radii for `RESTS`
+ * seconds. Nobody may stay `TOO_FAR`, near the other half.
+ */
+const FREE = 18
+const FREE_SIZE = 0.25
+const LASTS = 2
+const RESTS = 1
+const CALM = 0.25
+const TOO_FAR = 30
+/** Radius of the head at that size. Unlike the torso it stays the same when an arm is stretched or a chair is taken for a part of the body. */
+const HOME_HEAD = USUAL / CELL
+/**
+ * Somebody close to the camera is not made smaller than this. They are cut off by the picture on all sides, so the smaller they are shown, the less of the
+ * stage their hands reach: at 0.55 no hand gets above y 324 or clearly past the middle, at 0.65 they get up to 252. Seconds in which places are compared: the middle one counts, so a bad picture does not. */
+const LEAST_SCALE = 0.65
+const LATELY = 1
 
 /** Share of the greatest depth from which a cell belongs to the core of a torso. Arms stay below it. */
 const CORE = 0.47
@@ -140,6 +159,11 @@ export class Players {
   private nextId = 1
   private readonly present: PerSide<boolean> = [false, false]
   private framing: Framing | null = null
+  /** Whether a single player has settled since they came, and where they were in the last moment. */
+  private kept = false
+  private recent: { x: number; scale: number; seconds: number }[] = []
+  /** Where the head and hands of a single player rest, and for how many seconds. */
+  private readonly resting = [0, 1, 2].map(() => ({ x: 0, y: 0, seconds: 0 }))
   /** The framed person's lines on the stage. */
   private readonly framed = new Figure()
   private mode: Mode = 2
@@ -233,6 +257,12 @@ export class Players {
     this.alone = true
     // Starts where the picture is now
     this.framing = { x: this.home(), scale: 1, off: 0, moving: true, age: 0 }
+    this.settleAgain()
+  }
+
+  private settleAgain(): void {
+    this.kept = false
+    this.recent = []
   }
 
   /** In the home view: nobody is a player any more. A gesture that was completed counts again only after the hands were down. */
@@ -273,6 +303,7 @@ export class Players {
     this.inOrder = true
     this.present.fill(false)
     this.framing = null
+    this.settleAgain()
     this.before.fill(0)
   }
 
@@ -1066,27 +1097,58 @@ export class Players {
     return this.solo ? W - HOME_X : HOME_X
   }
 
+  /** Where a single player is and how large they should be shown, from the pictures of the last moment. */
+  private lately({ x, r, figure: { head } }: Track, seconds: number): Pick<Framing, 'x' | 'scale'> {
+    const { recent } = this
+    const sure = head.confidence >= 0.5
+    recent.push({ x: sure ? head.x / CELL - 0.5 : x, scale: Math.min(1, Math.max(LEAST_SCALE, sure ? HOME_HEAD / (head.r / CELL) : HOME_R / r)), seconds })
+    let all = 0
+    for (const one of recent) all += one.seconds
+    while (all > LATELY && recent.length > 1) all -= recent.shift()!.seconds
+    const middle = (key: 'x' | 'scale') => recent.map((one) => one[key]).sort((a, b) => a - b)[recent.length >> 1]!
+    return { x: middle('x'), scale: middle('scale') }
+  }
+
+  /** Whether head and hands have stayed where they are. The outline alone does not tell: an arm that moves slowly looks like a trembling edge. */
+  private rests({ figure: { head, hands } }: Track, seconds: number): boolean {
+    ;[head, ...hands].forEach(({ x, y, confidence }, k) => {
+      const one = this.resting[k]!
+      // A hand in front of the body is not seen: then it does not count
+      if (!(confidence > 0)) one.seconds += seconds
+      else if (Math.hypot(x - one.x, y - one.y) < CALM * head.r) one.seconds += seconds
+      else Object.assign(one, { x, y, seconds: 0 })
+    })
+    return this.resting.every((one) => one.seconds > RESTS)
+  }
+
   /** Brings a single player, usually at a desk in the middle of the picture, to the left half and to the size the game is made for. */
   private frame(seconds: number, out: Mask): void {
     const track = this.tracks[this.solo]
     const home = this.home()
     if (!track) {
       this.framing = null
+      this.settleAgain()
       out.fill(0)
       return
     }
-    const wanted = Math.min(1, Math.max(0.55, HOME_R / track.r))
+    const goal = this.lately(track, seconds)
     // Follow freely until someone has settled, then only when they moved their chair
-    const framing = (this.framing ??= { x: track.x, scale: wanted, off: 0, moving: true, age: 1 })
-    const away = Math.abs(track.x - framing.x) > 14 || Math.abs(Math.log(wanted / framing.scale)) > 0.25
-    framing.off = away ? framing.off + seconds : 0
-    if (framing.off > 1) framing.moving = true
-    if (framing.moving) {
+    const framing = (this.framing ??= { ...goal, off: 0, moving: true, age: 1 })
+    const settled = track.shown > ARRIVE + 0.5
+    const far = Math.abs(goal.x - framing.x) * framing.scale
+    const other = Math.abs(Math.log(goal.scale / framing.scale)) > FREE_SIZE
+    framing.off = far > FREE || other ? framing.off + seconds : 0
+    const rests = this.rests(track, seconds) || far > TOO_FAR
+    if (!framing.moving && framing.off > LASTS && rests) Object.assign(framing, { moving: true, age: 0 })
+    if (framing.moving && (rests || !this.kept)) {
       framing.age += seconds
       const k = 1 - Math.exp((-seconds / 0.4) * Math.min(1, framing.age / 0.5))
-      framing.x += (track.x - framing.x) * k
-      framing.scale += (wanted - framing.scale) * k
-      if (track.shown > ARRIVE + 0.5 && Math.abs(track.x - framing.x) < 1.5) framing.moving = false
+      framing.x += (goal.x - framing.x) * k
+      framing.scale += (goal.scale - framing.scale) * k
+      if (settled && Math.abs(goal.x - framing.x) < 1 && Math.abs(goal.scale / framing.scale - 1) < 0.02) {
+        framing.moving = false
+        this.kept = true
+      }
     }
     const { flat } = this
     const { scale } = framing
