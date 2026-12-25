@@ -141,6 +141,15 @@ describe('one player', () => {
     expect(Math.abs(center() - before)).toBeLessThan(1)
     expect(area(masks[1])).toBe(0)
   })
+  test('their head is also known where the camera sees it, for reading the face', () => {
+    const players = new Players()
+    const masks = emptyMasks()
+    for (let k = 0; k < 90; k++) players.update(picture({ x: 80 }), STEP, 1, masks)
+    expect(players.people[0]!.head.x).toBeLessThan(400)
+    const [{ side, head }] = players.heads() as [ReturnType<Players['heads']>[number]]
+    expect(side).toBe(0)
+    expect(head.x).toBeCloseTo(644, -1.3)
+  })
   test('someone close to the camera is made smaller', () => {
     const { masks, show } = table(1)
     const near = picture({ x: 80, size: 2 })

@@ -1,9 +1,9 @@
 /** Players from the camera. Opens it, keeps it running, and passes each picture to the worker that finds the players. */
-import { SIDES, type CameraProblem, type CameraStatus, type LearnResult, type Mask, type PerSide, type Person, type RoomStatus, type Side, type VisionSource } from '../contracts'
+import { SIDES, type CameraProblem, type CameraStatus, type LearnResult, type Mask, type PerSide, type RoomStatus, type Side, type VisionSource } from '../contracts'
 import type { FromWorker, Method, Mode, ToWorker } from './messages'
 import { createFeed, emptyMasks } from './feed'
 import { createMoments } from './moment'
-import { PEOPLE_LENGTH, unpackPeople } from './people'
+import { PEOPLE_LENGTH, unpackPeople, type Spotted } from './people'
 import { asksWhy, createWhy } from './why'
 
 export interface CameraSource extends VisionSource {
@@ -12,14 +12,16 @@ export interface CameraSource extends VisionSource {
 }
 
 /** What the open camera shows now. A page has one camera, and reading faces must not open it a second time. */
-let open: (() => { picture: VideoFrame; people: readonly Person[] } | null) | null = null
-/** The newest picture, to be closed after use, with the people in view. Null while no camera runs. */
+let open: (() => { picture: VideoFrame; heads: readonly Spotted[] } | null) | null = null
+/** The newest picture, to be closed after use, with the heads in it. Null while no camera runs. */
 export const cameraNow = () => open?.() ?? null
 
 const TICK = 500
 /** Ticks without a picture until the camera counts as stalled, and between tries to open it again. */
 const STALLED = 6
 const RETRY = 4
+/** Ticks without an answer from the browser before the page says so. The answer still counts when it comes. */
+const UNANSWERED = 12
 /** Ticks without an answer until the players count as out of sight. */
 const LATE = 2
 /** Ticks without an answer until the worker is replaced: while the model is prepared, which can take long on a slow computer, and once it has answered. */
@@ -67,8 +69,11 @@ export function createCameraSource(): CameraSource {
   let direct: VideoFrame | null = null
   let timer: ReturnType<typeof setInterval> | undefined
   let status: CameraStatus = 'off'
+  let heads: readonly Spotted[] = []
   let roomStatus: RoomStatus = 'unknown'
   let retryIn = 0
+  /** Ticks since the browser was asked for the camera, 0 when it has answered. */
+  let asked = 0
   let quiet = 0
   let lastTick = 0
 
@@ -146,6 +151,7 @@ export function createCameraSource(): CameraSource {
       else if (present[0] || players === 'all') seat = null
       ;[shownPeople, sparePeople] = [sparePeople, shownPeople]
       const people = unpackPeople(shownPeople)
+      heads = message.heads
       stood = SIDES.map((side) => (players === 'all' && people.find((one) => one.side === side)?.head.x) || null) as PerSide<number | null>
       feed.show({ time, status, room: roomStatus, masks, present, people, hand: null })
       spare = shown
@@ -216,7 +222,7 @@ export function createCameraSource(): CameraSource {
   }
   const now = () => {
     const picture = status === 'ready' ? grab() : null
-    return picture && { picture, people: feed.latest().people }
+    return picture && { picture, heads }
   }
 
   /** Passes the newest picture on, unless the worker still has one: then it follows as soon as the worker is free. */
@@ -259,12 +265,14 @@ export function createCameraSource(): CameraSource {
     retryIn = 0
     if (!worker) startWorker()
     let stream: MediaStream
+    asked = 1
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 }, facingMode: 'user' },
       })
     } catch (error) {
       if (mine !== turn) return
+      asked = 0
       const problem = problemOf(error)
       // A camera that was pulled out is not a new problem
       fail(problem === 'missing' && status === 'unplugged' ? 'unplugged' : problem)
@@ -274,6 +282,8 @@ export function createCameraSource(): CameraSource {
       for (const track of stream.getTracks()) track.stop()
       return
     }
+    asked = 0
+    if (status === 'asking' || status === 'silent') setStatus('starting')
     for (const track of stream.getTracks()) track.onended = () => fail('unplugged')
     quiet = 0
     fresh = true
@@ -292,6 +302,7 @@ export function createCameraSource(): CameraSource {
       quiet = waiting = 0
       return
     }
+    if (asked > 0 && ++asked === UNANSWERED) void sayUnanswered()
     if (busy) waiting++
     // Chrome gives no new pictures while the graphics chip prepares the model, which is no fault of the camera
     if (waiting > 0) quiet = 0
@@ -300,6 +311,12 @@ export function createCameraSource(): CameraSource {
     else if (waiting > LATE && status === 'ready') setStatus('starting')
     if (video && ++quiet > STALLED) fail('stalled')
     else if (retryIn > 0 && --retryIn === 0) void retry()
+  }
+
+  /** Without this the page would load forever. */
+  async function sayUnanswered() {
+    const permission = await navigator.permissions.query({ name: 'camera' }).catch(() => null)
+    if (started && asked > 0) setStatus(permission?.state === 'granted' ? 'silent' : 'asking')
   }
 
   /** Tries again without ever asking the person a second time. */
@@ -316,7 +333,7 @@ export function createCameraSource(): CameraSource {
   }
 
   const devicesChanged = () => {
-    if (!video && status !== 'refused' && status !== 'starting') void openCamera()
+    if (!video && status !== 'refused' && asked === 0) void openCamera()
   }
 
   return {
@@ -342,6 +359,7 @@ export function createCameraSource(): CameraSource {
       started = false
       why?.remove()
       clearInterval(timer)
+      asked = 0
       navigator.mediaDevices?.removeEventListener('devicechange', devicesChanged)
       close()
       learning?.answer('failed')

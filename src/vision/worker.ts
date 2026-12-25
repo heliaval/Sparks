@@ -175,7 +175,7 @@ function findBodies({ pixels, sure }: Look, seconds: number, everyone: boolean):
     if (everyone) closer.addTo(body, pixels, seconds, null)
     const { different } = backdrop.look(pixels, body, seconds)
     backdrop.clear(body, different)
-    finish(body, different, players.people)
+    finish(body, different, players.heads())
     return
   }
   // Without the model nobody can tell a person who stands still from a new chair, so the room stays as it is
@@ -184,7 +184,7 @@ function findBodies({ pixels, sure }: Look, seconds: number, everyone: boolean):
     if (!changed) for (let i = 0; i < GRID.length; i++) body[i] = sharpen(body[i]!, different[i]!)
     if (everyone) closer.addTo(body, pixels, seconds, changed ? null : different)
     backdrop.clear(body, different)
-    finish(body, different, players.people)
+    finish(body, different, players.heads())
   } else body.set(different)
   let share = 0
   for (const value of different) if (value > 0.5) share++
@@ -276,7 +276,7 @@ async function look({ picture, time, players: mode, fresh, seat, stood, masks, p
   const status: RoomStatus = !learned ? 'unknown' : changed ? 'changed' : 'learned'
   // Without the model and without a room nobody can be found, and the room is learned only with the model.
   const usable = model || learned ? 'yes' : loading ? 'loading' : 'no'
-  page.postMessage({ type: 'result', time, masks, people, present, usable, room: status, method: model ? method : 'room', took }, [masks[0].buffer, masks[1].buffer, people.buffer as ArrayBuffer])
+  page.postMessage({ type: 'result', time, masks, people, heads: players.heads(), present, usable, room: status, method: model ? method : 'room', took }, [masks[0].buffer, masks[1].buffer, people.buffer as ArrayBuffer])
 
   // One long standstill must not count as many slow pictures
   if (part) withNear += (Math.min(took, 4 * BUDGET) - withNear) * 0.1

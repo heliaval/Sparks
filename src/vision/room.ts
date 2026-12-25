@@ -111,7 +111,7 @@ const near = new Uint8Array(N)
  * Finishes bodies the model lost in part, mostly raised arms: from what it found on through cells that differ clearly from the empty room.
  * Only as far as arms reach, and only if little is missing: when something large stands behind, the model knows better.
  */
-export function finish(body: Float32Array, different: Float32Array, people: readonly Person[]): void {
+export function finish(body: Float32Array, different: Float32Array, people: readonly Pick<Person, 'head'>[]): void {
   const { width: W, height: H, cell: CELL } = GRID
   near.fill(0)
   for (const { head } of people) {

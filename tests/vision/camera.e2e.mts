@@ -82,7 +82,7 @@ test('the home view shows passersby from the camera and learns the empty room by
   // Not even a picture of the empty room leaves the worker
   expect(await page.evaluate(() => (window as unknown as KeptWindow).heard)).toEqual({
     learned: ['result', 'type'],
-    result: ['masks', 'method', 'people', 'present', 'room', 'time', 'took', 'type', 'usable'],
+    result: ['heads', 'masks', 'method', 'people', 'present', 'room', 'time', 'took', 'type', 'usable'],
   })
   const { delays, mainPerPicture } = await page.evaluate(() => {
     const { log, main } = window as unknown as KeptWindow
@@ -117,6 +117,24 @@ test('refused and missing cameras are named', async () => {
   await app!.close()
   page = await begin({ camera: 'missing' })
   await status(page, 'missing')
+})
+
+test('a camera that never starts is named, and still counts when it comes late', async () => {
+  const clip = await makeClip({ empty: 2, play: 14 })
+  const page = await begin({ camera: clip })
+  await status(page, 'ready')
+  await page.evaluate(() => {
+    const page = window as unknown as KeptWindow & { late: () => void }
+    page.camera = () => new Promise((_, refuse) => (page.late = () => refuse(new DOMException('', 'NotReadableError'))))
+    for (const track of page.streams.at(-1)!.getTracks()) track.dispatchEvent(new Event('ended'))
+  })
+  await status(page, 'silent', 12_000)
+  await page.evaluate(() => {
+    const page = window as unknown as KeptWindow & { late: () => void }
+    page.camera = null
+    page.late()
+  })
+  await status(page, 'ready', 8000)
 })
 
 test('comes back by itself after every problem, without another start', async () => {

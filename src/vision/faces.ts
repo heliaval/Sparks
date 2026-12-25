@@ -74,7 +74,7 @@ export function readFaces(): FaceReader {
     const now = cameraNow()
     if (!now) return
     const heads = SIDES.map((side): Head | null => {
-      const head = now.people.find((one) => one.side === side)?.head
+      const head = now.heads.find((one) => one.side === side)?.head
       return head && head.r > 0 ? { x: head.x, y: head.y, r: head.r } : null
     }) as unknown as PerSide<Head | null>
     if (!heads[0] && !heads[1]) return now.picture.close()

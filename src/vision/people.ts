@@ -46,3 +46,6 @@ export function unpackPeople(from: Float32Array): Person[] {
     }
   })
 }
+
+/** Where somebody's head is in the camera picture. */
+export type Spotted = Pick<Person, 'side' | 'head'>

@@ -2,6 +2,7 @@
 import { GRID, MOST_PEOPLE, SIDES, otherSide, type Landmark, type Mask, type Outline, type PerSide, type Person, type Side } from '../contracts'
 import type { Mode } from './messages'
 import { Figure } from './outline'
+import type { Spotted } from './people'
 import { Raise, share } from './raise'
 
 const { width: W, height: H, length: N, cell: CELL } = GRID
@@ -127,6 +128,10 @@ const NOBODY: null[] = Array.from({ length: MOST_PEOPLE }, () => null)
 export class Players {
   /** Everyone shown after the last `update`, those further away first. Reused. */
   readonly people: Person[] = []
+  /** Where their heads are in the camera picture. A single player is shown somewhere else in a round, see `frame`. */
+  heads(): Spotted[] {
+    return this.people.map(({ id, side, head }) => ({ side, head: { ...(this.tracks.find((track) => track?.id === id)?.figure.head ?? head) } }))
+  }
   /** The same and everyone who may be a person or was one a moment ago: where to look closer. */
   readonly maybe: Person[] = []
   private readonly tracks: (Track | null)[] = [...NOBODY]

@@ -90,6 +90,10 @@ export type CameraProblem =
   | 'stalled'
   /** This browser or address cannot use a camera at all. Trying again does not help. */
   | 'unsupported'
+  /** The browser is still waiting for the person to allow the camera. */
+  | 'asking'
+  /** The browser allows the camera but does not start it. */
+  | 'silent'
   /** The part that finds people could not start, or any other error. */
   | 'failed'
 

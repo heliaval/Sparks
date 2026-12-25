@@ -17,6 +17,8 @@ const TROUBLE: Record<CameraProblem, string> = {
   unplugged: 'The camera is unplugged. Plug it back in.',
   stalled: 'The camera stopped. Unplug it and plug it back in.',
   unsupported: 'This browser cannot use a camera. Open this page in Chrome or Edge.',
+  asking: 'Allow the camera to play.',
+  silent: 'The camera does not start. Close this tab and open the game again.',
   failed: 'The camera did not start. Trying again.',
 }
 /** One for each photo, so that the two differ. */

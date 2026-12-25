@@ -1,5 +1,6 @@
 /** What the camera source and its worker say to each other. */
 import type { LearnResult, Mask, PerSide, RoomStatus, Side } from '../contracts'
+import type { Spotted } from './people'
 
 /** How people are found: the model on the graphics chip, the model on the processor, or by comparing with the empty room. */
 export type Method = 'gpu' | 'cpu' | 'room'
@@ -29,6 +30,8 @@ export type FromWorker =
       masks: PerSide<Mask>
       /** Everyone shown, as `packPeople` writes them. */
       people: Float32Array
+      /** Where the heads are in the camera picture itself, for reading faces. */
+      heads: Spotted[]
       present: PerSide<boolean>
       usable: 'yes' | 'loading' | 'no'
       room: RoomStatus
