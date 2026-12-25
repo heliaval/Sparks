@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.local
+*.bak-*
+generated/
+
+# Satoshi may not be shared: npm install gets it from Fontshare
+src/fonts/
+design/fonts/
+*.tsbuildinfo
+.idea/workspace.xml
