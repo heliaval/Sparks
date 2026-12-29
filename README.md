@@ -4,7 +4,7 @@ A hands-free webcam duel for event booths. Two people walk up to a laptop, raise
 
 **Play it:** https://heliaval.github.io/Sparks/
 
-Players need no controller or sign-in, and the booth runs without staff. The screen draws everyone in the room as a live figure made of characters, so people passing by are already in the game before they decide to play.
+Players need no controller or sign-in, and the booth runs without staff. The screen draws everyone in the room as a live figure made of characters, so people passing by see themselves on it before they decide to play.
 
 ## How a visit goes
 
@@ -46,10 +46,10 @@ VITE_PUBLIC_URL=https://your-address.example npm run build
 ## How it works
 
 - **Your picture stays on your computer.** The camera picture goes to a worker in the browser, which returns only outlines. Nothing is recorded or uploaded.
-- **The strip is its own link.** The code holds the whole strip as at most 500 characters: outlines, faces and scores. No server stores it.
-- **It runs without a network.** After the first visit the game, the models and the scores all live in the browser.
-- **Waving blindly does not pay.** An arm that waves without a rest, or repeats the same swing, goes dark until it rests.
-- **It keeps its speed.** In a round the page needs 1.9 ms of script per picture, measured at 1920 by 1080 on a laptop. On slower computers it lowers the cost step by step and gives quality back when it can.
+- **The link holds the strip.** The code on the screen carries all of it in at most 500 characters: outlines, faces and scores. No server stores it.
+- **No network needed.** After the first visit the game, the models and the scores are all stored in the browser.
+- **Players have to aim.** An arm that waves without a rest, or repeats the same swing, goes dark until it rests.
+- **Speed.** In a round the page needs 1.9 ms of script per picture, measured at 1920 by 1080 on a laptop. On slower computers it draws less step by step, and more again when it can.
 
 | Folder | What is in it |
 |---|---|
@@ -74,7 +74,7 @@ The browser tests play whole games in Chrome, with people drawn into a simulated
 
 ## How it was built
 
-[AI_SHOWCASE.md](AI_SHOWCASE.md) tells how we directed AI agents and WebStorm through this project.
+[AI_SHOWCASE.md](AI_SHOWCASE.md) describes how we worked with AI agents and WebStorm.
 
 ## Credits
 

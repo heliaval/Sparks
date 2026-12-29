@@ -1,8 +1,6 @@
 # WebStorm log
 
-Working notes for the bonus prize (Best AI-Powered Workflow Story) and the "which JetBrains tools did what" answer. The public write-up, `AI_SHOWCASE.md`, is drafted from this.
-
-Add an entry each time a JetBrains tool does something useful. Take the screenshot at the time.
+What WebStorm and JetBrains Air did for Sparks, with dates and counts. [AI_SHOWCASE.md](../AI_SHOWCASE.md) describes the workflow around it.
 
 | When | Who | Tool | Task | What happened | Result, with a number | Screenshot |
 |---|---|---|---|---|---|---|
@@ -20,8 +18,3 @@ Add an entry each time a JetBrains tool does something useful. Take the screensh
 | 2026-12-24 | Claude | WebStorm inspections through its MCP server | Inspected the 8 files changed after the code review (model loading, face reading, pose outlines, tests) | No errors and no bug. Left: 1 comma expression in `src/vision/library.ts` that is needed | 1 open | |
 | 2026-12-24 | Claude | WebStorm inspections through its MCP server | Inspected the 12 files changed after the simulated booth day (players, camera, room, face reading, tests) | No errors. 1 warning about `this` in a class inside a test, which is correct code and was left | 1 open | |
 | 2026-12-25 | Claude in JetBrains Air, asked by Claude Code | JetBrains Air in WebStorm 2026.3.2 | Read-only review of three open bugs: a wave that starts a game, a raised hand that is missed, a figure that blinks | Named file, line, cause, fix and proof for each. The wave and the blink were confirmed with tests that fail on the old code, and fixed. The idea for the missed hand was measured at 6 places in the real model: faster in the middle, slower or never at others, so it was left out | 2 of 3 fixed | [02](webstorm/02-air-review.jpg) |
-
-## Stories to look for
-1. A bug the debugger or profiler exposed, and the fix.
-2. A design made in Air: what we asked for, what we rejected, what shipped.
-3. Inspections or a refactor that removed real problems, counted before and after.
