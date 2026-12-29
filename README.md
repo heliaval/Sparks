@@ -74,7 +74,7 @@ The browser tests play whole games in Chrome, with people drawn into a simulated
 
 ## How it was built
 
-[AI_SHOWCASE.md](AI_SHOWCASE.md) describes how we worked with AI agents and WebStorm.
+[SHOWCASE.md](SHOWCASE.md) describes how we worked with AI agents and WebStorm.
 
 ## Credits
 

@@ -1,6 +1,6 @@
 # WebStorm log
 
-What WebStorm and JetBrains Air did for Sparks, with dates and counts. [AI_SHOWCASE.md](../AI_SHOWCASE.md) describes the workflow around it.
+What WebStorm and JetBrains Air did for Sparks, with dates and counts. [SHOWCASE.md](../SHOWCASE.md) describes the workflow around it.
 
 | When | Who | Tool | Task | What happened | Result, with a number | Screenshot |
 |---|---|---|---|---|---|---|
